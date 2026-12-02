@@ -1,18 +1,15 @@
 /**
  * Worker Trigger API Route.
- * Protected by INTERNAL_CRON_SECRET.
+ * Protected by INTERNAL_CRON_SECRET or Vercel CRON_SECRET.
  */
 
-import { env } from "@/config/env";
+import { verifyCronSecret } from "@/lib/auth";
 import { workerPipeline } from "@/modules/worker/worker-pipeline";
 
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  const authHeader = req.headers.get("authorization");
-  const providedSecret = authHeader?.replace(/^Bearer\s+/i, "");
-
-  if (!providedSecret || providedSecret !== env.INTERNAL_CRON_SECRET) {
+  if (!verifyCronSecret(req)) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
       headers: { "Content-Type": "application/json" },

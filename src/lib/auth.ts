@@ -120,5 +120,11 @@ export function verifyCronSecret(req: Request): boolean {
   const bearer = authHeader?.replace(/^Bearer\s+/i, "").trim();
   const headerSecret = req.headers.get("x-cron-secret")?.trim();
   const provided = bearer || headerSecret || "";
-  return safeCompareStrings(provided, env.INTERNAL_CRON_SECRET);
+  if (safeCompareStrings(provided, env.INTERNAL_CRON_SECRET)) {
+    return true;
+  }
+  if (env.CRON_SECRET && safeCompareStrings(provided, env.CRON_SECRET)) {
+    return true;
+  }
+  return false;
 }

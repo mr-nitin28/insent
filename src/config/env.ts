@@ -20,12 +20,24 @@ const envSchema = z.object({
     .string()
     .min(8, "INTERNAL_CRON_SECRET must be at least 8 chars")
     .default("local-cron-secret-key-32chars"),
+  CRON_SECRET: z.string().min(8).optional(),
   NEXT_PUBLIC_SUPABASE_URL: z.string().url().default("https://placeholder.supabase.co"),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1).default("placeholder-anon-key"),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).default("placeholder-service-role-key"),
 });
 
 export type Env = z.infer<typeof envSchema>;
+
+function resolveAppUrl(): string {
+  if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL;
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL}`;
+  }
+  return "http://localhost:3000";
+}
 
 function parseEnv(): Env {
   const isBuildOrTest =
@@ -35,28 +47,32 @@ function parseEnv(): Env {
 
   const raw = {
     NODE_ENV: process.env.NODE_ENV,
-    NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
+    NEXT_PUBLIC_APP_URL: resolveAppUrl(),
     SHORTLINK_BASE_URL: process.env.SHORTLINK_BASE_URL || undefined,
     DASHBOARD_PASSWORD: process.env.DASHBOARD_PASSWORD || undefined,
-    META_GRAPH_API_VERSION: process.env.META_GRAPH_API_VERSION ?? "v22.0",
-    INSTAGRAM_APP_ID: process.env.INSTAGRAM_APP_ID ?? (isBuildOrTest ? "test-app-id" : undefined),
+    META_GRAPH_API_VERSION: process.env.META_GRAPH_API_VERSION || "v22.0",
+    INSTAGRAM_APP_ID: process.env.INSTAGRAM_APP_ID || (isBuildOrTest ? "test-app-id" : undefined),
     INSTAGRAM_APP_SECRET:
-      process.env.INSTAGRAM_APP_SECRET ?? (isBuildOrTest ? "test-app-secret" : undefined),
+      process.env.INSTAGRAM_APP_SECRET || (isBuildOrTest ? "test-app-secret" : undefined),
     INSTAGRAM_WEBHOOK_VERIFY_TOKEN:
-      process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN ??
+      process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN ||
       (isBuildOrTest ? "test-verify-token" : undefined),
     TOKEN_ENCRYPTION_KEY:
-      process.env.TOKEN_ENCRYPTION_KEY ??
+      process.env.TOKEN_ENCRYPTION_KEY ||
       (isBuildOrTest
         ? "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         : undefined),
-    INTERNAL_CRON_SECRET: process.env.INTERNAL_CRON_SECRET ?? "local-cron-secret-key-32chars",
+    INTERNAL_CRON_SECRET:
+      process.env.INTERNAL_CRON_SECRET ||
+      process.env.CRON_SECRET ||
+      "local-cron-secret-key-32chars",
+    CRON_SECRET: process.env.CRON_SECRET || undefined,
     NEXT_PUBLIC_SUPABASE_URL:
-      process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://placeholder.supabase.co",
+      process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder.supabase.co",
     NEXT_PUBLIC_SUPABASE_ANON_KEY:
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "placeholder-anon-key",
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key",
     SUPABASE_SERVICE_ROLE_KEY:
-      process.env.SUPABASE_SERVICE_ROLE_KEY ?? "placeholder-service-role-key",
+      process.env.SUPABASE_SERVICE_ROLE_KEY || "placeholder-service-role-key",
   };
 
   const result = envSchema.safeParse(raw);

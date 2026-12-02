@@ -1,0 +1,20 @@
+name: Queue Worker Fallback Cron
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  drain-queue:
+    runs-on: ubuntu-latest
+    if: ${{ vars.INSENT_APP_URL != '' }}
+    steps:
+      - name: Trigger /api/cron on Vercel
+        env:
+          APP_URL: ${{ vars.INSENT_APP_URL }}
+          CRON_SECRET: ${{ secrets.INTERNAL_CRON_SECRET }}
+        run: |
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${APP_URL%/}/api/cron"

@@ -458,18 +458,22 @@ For full Comment-to-DM functionality, submit your app for App Review with the fo
 1. Push your repository to GitHub.
 2. Import the project into Vercel.
 3. Configure all environment variables from `.env.local` in your Vercel Project Settings.
-4. Set up a Vercel Cron Job in `vercel.json` to drain the queue periodically:
+4. Set up the Vercel Cron Job in `vercel.json`:
+   - **Vercel Hobby ($0/month)** allows daily cron schedules (`0 0 * * *`). Real-time comment processing is handled instantly via Next.js `after()` inside `/api/webhooks/instagram`, while the daily cron handles token refresh, stuck-run reaping, and GDPR cleanup:
 
 ```json
 {
   "crons": [
     {
       "path": "/api/cron",
-      "schedule": "* * * * *"
+      "schedule": "0 0 * * *"
     }
   ]
 }
 ```
+
+- **Vercel Pro** users can change `"schedule"` to `"* * * * *"` for per-minute fallback polling, or **Hobby** users can set GitHub repository variable `INSENT_APP_URL` and secret `INTERNAL_CRON_SECRET` to activate the included `.github/workflows/cron.yml` 5-minute fallback cron.
+- Set `CRON_SECRET` (or `INTERNAL_CRON_SECRET`) and `DASHBOARD_PASSWORD` in Vercel Project Settings -> Environment Variables.
 
 ### Self-Hosting (Docker / Node.js)
 

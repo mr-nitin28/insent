@@ -75,4 +75,20 @@ describe("integration/api-security", () => {
     const res = await cronGET(new Request("http://localhost:3000/api/cron?secret=wrong"));
     expect(res.status).toBe(401);
   });
+
+  it("accepts cron invocation with Vercel CRON_SECRET Bearer header", async () => {
+    const mutableEnv = env as { CRON_SECRET?: string };
+    const prev = mutableEnv.CRON_SECRET;
+    mutableEnv.CRON_SECRET = "vercel_cron_secret_1234";
+
+    try {
+      const { verifyCronSecret } = await import("@/lib/auth");
+      const okReq = new Request("http://localhost:3000/api/cron", {
+        headers: { authorization: "Bearer vercel_cron_secret_1234" },
+      });
+      expect(verifyCronSecret(okReq)).toBe(true);
+    } finally {
+      mutableEnv.CRON_SECRET = prev;
+    }
+  });
 });
