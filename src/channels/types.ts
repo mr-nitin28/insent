@@ -2,15 +2,19 @@
  * Unified channel adapter interface for multi-platform adaptability.
  */
 
+import type { QuickReplyOption, TriggerType } from "@/core/rules";
+
 export interface InboundEvent {
   readonly channelId: string;
+  readonly triggerType?: TriggerType;
   readonly accountId: string; // The social account platform ID (e.g. Meta IG ID)
-  readonly commentId: string;
+  readonly commentId: string; // Comment ID or message MID for idempotency
   readonly commenterId: string;
   readonly commenterUsername: string;
   readonly commentText: string;
-  readonly postId: string;
+  readonly postId: string; // Media ID, Story ID, or 'dm_thread'
   readonly parentId?: string | null;
+  readonly quickReplyPayload?: string | null;
   readonly timestamp: Date;
   readonly rawEvent?: unknown;
 }
@@ -22,6 +26,10 @@ export interface AccountCredentials {
   readonly accountId: string;
   readonly username: string;
   readonly decryptedAccessToken: string;
+}
+
+export interface SendMessageOptions {
+  readonly quickReplies?: readonly QuickReplyOption[];
 }
 
 export type SendResult =
@@ -55,12 +63,18 @@ export interface ChannelAdapter {
   readonly id: string;
   verifyAndParse(req: Request): Promise<unknown>;
   normalize(payload: unknown): InboundEvent[];
-  send(account: AccountCredentials, event: InboundEvent, text: string): Promise<SendResult>;
+  send(
+    account: AccountCredentials,
+    event: InboundEvent,
+    text: string,
+    options?: SendMessageOptions,
+  ): Promise<SendResult>;
   replyPublicly?(
     account: AccountCredentials,
     event: InboundEvent,
     text: string,
   ): Promise<SendResult>;
+  checkUserFollows?(account: AccountCredentials, userId: string): Promise<boolean | null>;
   connectUrl(state: string): string;
   completeConnect(code: string): Promise<ConnectedAccount>;
   refreshCredentials(account: AccountCredentials): Promise<RefreshResult>;

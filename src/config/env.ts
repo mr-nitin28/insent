@@ -3,6 +3,8 @@ import { z } from "zod";
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
+  SHORTLINK_BASE_URL: z.string().url().optional(),
+  DASHBOARD_PASSWORD: z.string().min(6).optional(),
   META_GRAPH_API_VERSION: z
     .string()
     .regex(/^v\d+\.\d+$/)
@@ -26,8 +28,6 @@ const envSchema = z.object({
 export type Env = z.infer<typeof envSchema>;
 
 function parseEnv(): Env {
-  // During build / test phase without full env set, provide dummy fallbacks so static analysis succeeds.
-  // In production runtime (next start), missing env vars strictly throw and fail fast.
   const isBuildOrTest =
     process.env.NODE_ENV === "test" ||
     process.env.NEXT_PHASE === "phase-production-build" ||
@@ -36,6 +36,8 @@ function parseEnv(): Env {
   const raw = {
     NODE_ENV: process.env.NODE_ENV,
     NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
+    SHORTLINK_BASE_URL: process.env.SHORTLINK_BASE_URL || undefined,
+    DASHBOARD_PASSWORD: process.env.DASHBOARD_PASSWORD || undefined,
     META_GRAPH_API_VERSION: process.env.META_GRAPH_API_VERSION ?? "v22.0",
     INSTAGRAM_APP_ID: process.env.INSTAGRAM_APP_ID ?? (isBuildOrTest ? "test-app-id" : undefined),
     INSTAGRAM_APP_SECRET:

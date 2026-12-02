@@ -4,13 +4,17 @@
 
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { getOrCreateDefaultWorkspace } from "@/lib/workspace";
+import { resolveWorkspaceSession, unauthorizedResponse } from "@/lib/auth";
+import { workspaceSettingsService } from "@/modules/settings/workspace-settings.service";
 
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const session = await resolveWorkspaceSession(req);
+  if (!session) return unauthorizedResponse();
+
   try {
-    const workspaceId = await getOrCreateDefaultWorkspace();
+    const workspaceId = session.workspaceId;
     const startOfToday = new Date();
     startOfToday.setUTCHours(0, 0, 0, 0);
 
@@ -22,10 +26,12 @@ export async function GET() {
       { count: unknownCount },
       { count: totalCount },
       { data: accounts },
-      { data: rules },
+      rulesRes,
       { data: recentRuns },
       { data: settings },
       { data: links },
+      { data: conversions },
+      workspaceSettings,
     ] = await Promise.all([
       supabaseAdmin
         .from("automation_runs")
@@ -67,7 +73,7 @@ export async function GET() {
       supabaseAdmin
         .from("automation_rules")
         .select(
-          "id, name, priority, match_mode, keywords, post_scope, destination_ref, message_template, public_reply_template, status, created_at",
+          "id, account_id, name, priority, match_mode, keywords, exclude_keywords, catch_all, trigger_type, scope_type, target_media_ids, target_media_snapshot, post_scope, destination_ref, message_template, public_reply_template, quick_replies, follow_gate_enabled, follow_gate_message, delay_seconds, status, created_at",
         )
         .eq("workspace_id", workspaceId)
         .order("priority", { ascending: true }),
@@ -78,7 +84,7 @@ export async function GET() {
         )
         .eq("workspace_id", workspaceId)
         .order("created_at", { ascending: false })
-        .limit(20),
+        .limit(25),
       supabaseAdmin
         .from("app_settings")
         .select("kill_switch_active")
@@ -88,9 +94,29 @@ export async function GET() {
         .from("tracked_links")
         .select("id, slug, destination_url, click_count, created_at")
         .eq("workspace_id", workspaceId)
-        .order("click_count", { ascending: false })
-        .limit(10),
+        .order("created_at", { ascending: false })
+        .limit(20),
+      supabaseAdmin.from("conversions").select("id, value").eq("workspace_id", workspaceId),
+      workspaceSettingsService.getForWorkspace(workspaceId),
     ]);
+
+    let rules: unknown[] = rulesRes.data ?? [];
+    if (
+      rulesRes.error &&
+      (rulesRes.error.message.includes("does not exist") || rulesRes.error.code === "42703")
+    ) {
+      const fb = await supabaseAdmin
+        .from("automation_rules")
+        .select(
+          "id, account_id, name, priority, match_mode, keywords, post_scope, destination_ref, message_template, public_reply_template, status, created_at",
+        )
+        .eq("workspace_id", workspaceId)
+        .order("priority", { ascending: true });
+      rules = fb.data ?? [];
+    }
+
+    const conversionRows = (conversions ?? []) as Array<{ id: string; value: number | null }>;
+    const conversionsRevenue = conversionRows.reduce((sum, c) => sum + Number(c.value ?? 0), 0);
 
     return NextResponse.json({
       stats: {
@@ -100,10 +126,13 @@ export async function GET() {
         failed: failedCount ?? 0,
         unknownDelivery: unknownCount ?? 0,
         total: totalCount ?? 0,
+        conversionsCount: conversionRows.length,
+        conversionsRevenue,
       },
       killSwitchActive: settings?.kill_switch_active ?? false,
+      workspaceSettings,
       accounts: accounts ?? [],
-      rules: rules ?? [],
+      rules,
       recentRuns: recentRuns ?? [],
       links: links ?? [],
     });

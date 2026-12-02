@@ -8,12 +8,14 @@ import { AutomationRuleItem } from "./AutomationRuleItem";
 interface AutomationRulesCardProps {
   rules: DashboardRule[];
   onOpenCreateRuleModal: () => void;
+  onEditRule: (rule: DashboardRule) => void;
   onRuleUpdated: () => void;
 }
 
 export function AutomationRulesCard({
   rules,
   onOpenCreateRuleModal,
+  onEditRule,
   onRuleUpdated,
 }: AutomationRulesCardProps) {
   const [loadingId, setLoadingId] = useState<string | null>(null);
@@ -57,13 +59,13 @@ export function AutomationRulesCard({
             Active Automation Rules
           </h2>
           <p className="mt-0.5 text-xs font-normal text-slate-500 truncate sm:whitespace-normal">
-            Keyword triggers evaluated in-memory with post-specific scope and strict precedence.
+            Multi-trigger keyword rules evaluated in-memory with strict precedence.
           </p>
         </div>
         <button
           type="button"
           onClick={onOpenCreateRuleModal}
-          className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 active:scale-95"
+          className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:bg-slate-50 hover:text-slate-900 active:scale-95"
         >
           <Plus className="h-3 w-3" />
           Add Rule
@@ -75,13 +77,12 @@ export function AutomationRulesCard({
           <Zap className="mx-auto h-8 w-8 text-slate-400 mb-2" />
           <h3 className="text-sm font-semibold text-slate-800">No Automation Rules Configured</h3>
           <p className="mt-1 text-xs font-normal text-slate-500 max-w-sm mx-auto">
-            Create your first comment keyword rule to start sending instant, tracked direct
-            messages.
+            Create your first comment, story, or DM rule to send tracked messages automatically.
           </p>
           <button
             type="button"
             onClick={onOpenCreateRuleModal}
-            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-medium text-white shadow-[0_1px_3px_rgba(5,150,105,0.2),0_4px_12px_rgba(5,150,105,0.15)] transition hover:bg-emerald-500 active:scale-95"
+            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-500 transition active:scale-95"
           >
             <Plus className="h-3.5 w-3.5" />
             Create Automation Rule
@@ -94,6 +95,7 @@ export function AutomationRulesCard({
               key={rule.id}
               rule={rule}
               loading={loadingId === rule.id}
+              onEdit={onEditRule}
               onToggleStatus={handleToggleStatus}
               onDelete={handleDelete}
             />

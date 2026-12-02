@@ -4,17 +4,20 @@
 
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { getOrCreateDefaultWorkspace } from "@/lib/workspace";
+import { resolveWorkspaceSession, unauthorizedResponse } from "@/lib/auth";
+import { auditService } from "@/modules/audit/audit.service";
 
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const session = await resolveWorkspaceSession(req);
+  if (!session) return unauthorizedResponse();
+
   try {
-    const workspaceId = await getOrCreateDefaultWorkspace();
     const { data } = await supabaseAdmin
       .from("app_settings")
       .select("kill_switch_active")
-      .eq("workspace_id", workspaceId)
+      .eq("workspace_id", session.workspaceId)
       .maybeSingle();
 
     return NextResponse.json({ active: data?.kill_switch_active ?? false });
@@ -25,17 +28,19 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const session = await resolveWorkspaceSession(req);
+  if (!session) return unauthorizedResponse();
+
   try {
-    const body = await req.json();
-    const { active } = body;
-    const workspaceId = await getOrCreateDefaultWorkspace();
+    const body = (await req.json()) as { active?: boolean };
+    const nextActive = Boolean(body.active);
 
     const { data, error } = await supabaseAdmin
       .from("app_settings")
       .upsert(
         {
-          workspace_id: workspaceId,
-          kill_switch_active: Boolean(active),
+          workspace_id: session.workspaceId,
+          kill_switch_active: nextActive,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "workspace_id" },
@@ -46,6 +51,10 @@ export async function POST(req: Request) {
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
+
+    void auditService.record(session.workspaceId, "kill_switch_toggled", session.actorId, {
+      active: nextActive,
+    });
 
     return NextResponse.json({ success: true, active: data.kill_switch_active });
   } catch (err: unknown) {

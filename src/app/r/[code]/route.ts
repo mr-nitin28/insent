@@ -1,11 +1,11 @@
 /**
  * Tracked Short Link Redirector.
- * Filters preview crawlers, records analytics, and redirects visitors to destination.
+ * Filters preview crawlers, records atomic click analytics, and redirects visitors to destination.
  */
 
 import { NextResponse } from "next/server";
 import { linksService } from "@/modules/links/links.service";
-import { businessConfig } from "@/config/business.config";
+import { env } from "@/config/env";
 
 export const runtime = "nodejs";
 
@@ -21,7 +21,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
   const result = await linksService.recordClickAndResolve(code, userAgent, ip, referrer);
 
   if (!result) {
-    const fallbackUrl = `https://${businessConfig.brand.domain}`;
+    const fallbackUrl = env.NEXT_PUBLIC_APP_URL;
     return NextResponse.redirect(fallbackUrl, { status: 302 });
   }
 

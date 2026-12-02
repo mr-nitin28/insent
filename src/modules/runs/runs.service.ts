@@ -1,15 +1,17 @@
 /**
- * Runs service for queue management, atomic claim via SKIP LOCKED, and status updates.
+ * Runs service for queue management, atomic claim via SKIP LOCKED, and FSM-enforced status updates.
  */
 
 import { supabaseAdmin } from "@/lib/supabase";
-import type { RunStatus } from "@/core/status-machine";
+import { transitionRunStatus, type RunStatus } from "@/core/status-machine";
+import type { TriggerType } from "@/core/rules";
 
 export interface AutomationRunRow {
   readonly id: string;
   readonly workspace_id: string;
   readonly account_id: string;
   readonly rule_id: string | null;
+  readonly trigger_type?: TriggerType;
   readonly comment_id: string;
   readonly commenter_id: string | null;
   readonly commenter_username: string | null;
@@ -29,6 +31,7 @@ export interface EnqueueRunInput {
   readonly workspaceId: string;
   readonly accountId: string;
   readonly ruleId: string;
+  readonly triggerType?: TriggerType;
   readonly commentId: string;
   readonly commenterId: string;
   readonly commenterUsername: string;
@@ -39,7 +42,7 @@ export interface EnqueueRunInput {
 
 export const runsService = {
   async enqueueRun(input: EnqueueRunInput): Promise<boolean> {
-    const { error } = await supabaseAdmin.from("automation_runs").insert({
+    const basePayload = {
       workspace_id: input.workspaceId,
       account_id: input.accountId,
       rule_id: input.ruleId,
@@ -51,10 +54,18 @@ export const runsService = {
       status: "pending",
       attempts: 0,
       run_at: (input.runAt ?? new Date()).toISOString(),
-    });
+    };
+
+    let { error } = await supabaseAdmin
+      .from("automation_runs")
+      .insert({ ...basePayload, trigger_type: input.triggerType ?? "comment" });
+
+    if (error && (error.message.includes("trigger_type") || error.code === "42703")) {
+      const fb = await supabaseAdmin.from("automation_runs").insert(basePayload);
+      error = fb.error;
+    }
 
     if (error) {
-      // 23505 is PostgreSQL unique_violation: already enqueued for this (account_id, comment_id)
       if (error.code === "23505") {
         return false;
       }
@@ -89,6 +100,25 @@ export const runsService = {
     return Number(data ?? 0);
   },
 
+  async countRuleSendsToday(ruleId: string): Promise<number> {
+    try {
+      const startOfDay = new Date();
+      startOfDay.setUTCHours(0, 0, 0, 0);
+
+      const { count, error } = await supabaseAdmin
+        .from("automation_runs")
+        .select("id", { count: "exact", head: true })
+        .eq("rule_id", ruleId)
+        .eq("status", "sent")
+        .gte("sent_at", startOfDay.toISOString());
+
+      if (error) return 0;
+      return count ?? 0;
+    } catch {
+      return 0;
+    }
+  },
+
   async markRunOutcome(
     runId: string,
     status: RunStatus,
@@ -97,8 +127,13 @@ export const runsService = {
       reason?: string | null;
       messageId?: string | null;
       nextRunAt?: Date | null;
+      fromStatus?: RunStatus;
     },
   ): Promise<void> {
+    if (options?.fromStatus) {
+      transitionRunStatus(options.fromStatus, status);
+    }
+
     const now = new Date().toISOString();
     const updatePayload: Record<string, unknown> = {
       status,

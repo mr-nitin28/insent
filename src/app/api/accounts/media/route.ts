@@ -1,8 +1,9 @@
 /**
- * Accounts Media API: Supports ?accountId=... or ?id=... with in-memory caching.
+ * Accounts Media API: Workspace-verified media fetcher with in-memory caching.
  */
 
 import { NextResponse } from "next/server";
+import { resolveWorkspaceSession, unauthorizedResponse } from "@/lib/auth";
 import { accountsService } from "@/modules/accounts/accounts.service";
 import { metaClient, MetaApiError, type MetaMediaItem } from "@/channels/instagram/meta-client";
 import { resolveInstagramAccountId } from "@/channels/instagram/account-resolver";
@@ -25,6 +26,9 @@ const mediaCache = new Map<string, CacheEntry>();
 const CACHE_TTL_MS = 60 * 1000;
 
 export async function GET(req: Request) {
+  const session = await resolveWorkspaceSession(req);
+  if (!session) return unauthorizedResponse();
+
   try {
     const { searchParams } = new URL(req.url);
     const accountId = searchParams.get("accountId") ?? searchParams.get("id");
@@ -36,15 +40,15 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "accountId query parameter is required" }, { status: 400 });
     }
 
+    const account = await accountsService.findById(accountId);
+    if (!account || account.workspaceId !== session.workspaceId) {
+      return NextResponse.json({ error: "Connected account not found" }, { status: 404 });
+    }
+
     const cacheKey = `${accountId}:${type}:${limit}:${after ?? ""}`;
     const cached = mediaCache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
       return NextResponse.json({ ...cached.data, cached: true });
-    }
-
-    const account = await accountsService.findById(accountId);
-    if (!account) {
-      return NextResponse.json({ error: "Connected account not found" }, { status: 404 });
     }
 
     let mediaItems: MetaMediaItem[] = [];
@@ -109,7 +113,6 @@ export async function GET(req: Request) {
     return NextResponse.json({ ...result, cached: false });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error("Error fetching account media from Meta:", message);
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

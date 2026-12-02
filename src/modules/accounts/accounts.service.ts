@@ -1,5 +1,5 @@
 /**
- * Accounts service handling credentials encryption, retrieval, and rate counts.
+ * Accounts service handling credentials encryption, retrieval, token refresh lookup, and rate counts.
  */
 
 import { supabaseAdmin } from "@/lib/supabase";
@@ -15,6 +15,7 @@ export interface SocialAccountRecord {
   readonly encrypted_access_token: string;
   readonly token_iv: string;
   readonly token_auth_tag: string;
+  readonly token_expires_at?: string | null;
   readonly status: "connected" | "needs_reauth" | "restricted" | "disconnected";
   readonly hourly_cap: number;
 }
@@ -32,23 +33,20 @@ export const accountsService = {
     if (error) {
       throw new Error(`Failed to query social account: ${error.message}`);
     }
-
     if (!data) return null;
 
     const record = data as SocialAccountRecord;
-    const decryptedAccessToken = decryptToken({
-      encryptedData: record.encrypted_access_token,
-      iv: record.token_iv,
-      authTag: record.token_auth_tag,
-    });
-
     return {
       id: record.id,
       workspaceId: record.workspace_id,
       platform: record.platform,
       accountId: record.account_id,
       username: record.username,
-      decryptedAccessToken,
+      decryptedAccessToken: decryptToken({
+        encryptedData: record.encrypted_access_token,
+        iv: record.token_iv,
+        authTag: record.token_auth_tag,
+      }),
     };
   },
 
@@ -68,24 +66,56 @@ export const accountsService = {
     if (error) {
       throw new Error(`Failed to query social account: ${error.message}`);
     }
-
     if (!data) return null;
 
     const record = data as SocialAccountRecord;
-    const decryptedAccessToken = decryptToken({
-      encryptedData: record.encrypted_access_token,
-      iv: record.token_iv,
-      authTag: record.token_auth_tag,
-    });
-
     return {
       id: record.id,
       workspaceId: record.workspace_id,
       platform: record.platform,
       accountId: record.account_id,
       username: record.username,
-      decryptedAccessToken,
+      decryptedAccessToken: decryptToken({
+        encryptedData: record.encrypted_access_token,
+        iv: record.token_iv,
+        authTag: record.token_auth_tag,
+      }),
     };
+  },
+
+  async findExpiringAccounts(withinDays = 7): Promise<AccountCredentials[]> {
+    const cutoff = new Date(Date.now() + withinDays * 24 * 3600 * 1000).toISOString();
+    const { data, error } = await supabaseAdmin
+      .from("social_accounts")
+      .select(
+        "id, workspace_id, platform, account_id, username, encrypted_access_token, token_iv, token_auth_tag, token_expires_at",
+      )
+      .eq("status", "connected")
+      .not("token_expires_at", "is", null)
+      .lt("token_expires_at", cutoff);
+
+    if (error || !data) return [];
+
+    const results: AccountCredentials[] = [];
+    for (const row of data as SocialAccountRecord[]) {
+      try {
+        results.push({
+          id: row.id,
+          workspaceId: row.workspace_id,
+          platform: row.platform,
+          accountId: row.account_id,
+          username: row.username,
+          decryptedAccessToken: decryptToken({
+            encryptedData: row.encrypted_access_token,
+            iv: row.token_iv,
+            authTag: row.token_auth_tag,
+          }),
+        });
+      } catch {
+        // Skip accounts whose token cannot be decrypted
+      }
+    }
+    return results;
   },
 
   async countSendsInLastHour(accountId: string): Promise<number> {
@@ -100,8 +130,27 @@ export const accountsService = {
     if (error) {
       throw new Error(`Failed to count sends in last hour: ${error.message}`);
     }
-
     return count ?? 0;
+  },
+
+  async incrementDailyCounter(
+    workspaceId: string,
+    accountId: string,
+    runs: number,
+    sends: number,
+    errors: number,
+  ): Promise<void> {
+    try {
+      await supabaseAdmin.rpc("upsert_daily_counter", {
+        p_workspace_id: workspaceId,
+        p_account_id: accountId,
+        p_runs: runs,
+        p_sends: sends,
+        p_errors: errors,
+      });
+    } catch {
+      // Non-blocking counter telemetry
+    }
   },
 
   async updateAccountStatus(

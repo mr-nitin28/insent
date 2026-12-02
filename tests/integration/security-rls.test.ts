@@ -17,7 +17,11 @@ describe("integration/security multi-tenant isolation", () => {
       resolve(process.cwd(), "supabase/migrations/0002_links_conversions.sql"),
       "utf8",
     );
-    const combinedMigrations = migration1 + "\n" + migration2;
+    const migration5 = readFileSync(
+      resolve(process.cwd(), "supabase/migrations/0005_engine_hardening_and_v2.sql"),
+      "utf8",
+    );
+    const combinedMigrations = migration1 + "\n" + migration2 + "\n" + migration5;
 
     const requiredTables = [
       "workspaces",
@@ -30,6 +34,8 @@ describe("integration/security multi-tenant isolation", () => {
       "conversions",
       "daily_counters",
       "audit_log",
+      "workspace_settings",
+      "leads",
     ];
 
     for (const table of requiredTables) {

@@ -1,7 +1,7 @@
 /**
  * Instagram Webhook Ingest Endpoint.
- * Validates HMAC-SHA256 signature, filters loop guards, matches rules in memory,
- * enqueues runs idempotently, returns 200, and kicks the worker.
+ * Validates HMAC-SHA256 signature, supports comments, live comments, story replies, and DMs,
+ * matches rules in memory, enqueues runs idempotently, and kicks the worker.
  */
 
 import { after } from "next/server";
@@ -54,48 +54,52 @@ export async function POST(req: Request) {
 
   try {
     for (const event of events) {
-      // 1. Locate registered account
       const account = await accountsService.findByPlatformId("instagram", event.accountId);
       if (!account) continue;
 
-      // 2. Loop Guard: Ignore account's own comments
       if (event.commenterId === event.accountId) continue;
 
-      // 3. Loop Guard: Ignore comment replies (V1 responds to top-level comments only)
-      if (event.parentId) continue;
+      const triggerType = event.triggerType ?? "comment";
+      if ((triggerType === "comment" || triggerType === "live_comment") && event.parentId) {
+        continue;
+      }
 
-      // 4. Check comment age eligibility (max 6.5 days)
       const ageSeconds = (Date.now() - event.timestamp.getTime()) / 1000;
       if (ageSeconds > businessConfig.limits.maxCommentAgeSeconds) {
         continue;
       }
 
-      // 5. Match rules in memory (30-second cached)
       const rules = await automationsService.getActiveRulesForAccount(account.id);
-      const match = chooseRule(event.commentText, event.postId, rules);
+      const match = chooseRule(event.commentText, event.postId, rules, {
+        triggerType,
+        mediaTimestamp: event.timestamp,
+      });
       if (!match) continue;
 
-      // 6. Enqueue run idempotently (unique constraint on account_id + comment_id)
+      const delayMs = (match.rule.delaySeconds ?? 0) * 1000;
+      const runAt = delayMs > 0 ? new Date(Date.now() + delayMs) : undefined;
+
       const inserted = await runsService.enqueueRun({
         workspaceId: account.workspaceId,
         accountId: account.id,
         ruleId: match.rule.id,
+        triggerType,
         commentId: event.commentId,
         commenterId: event.commenterId,
         commenterUsername: event.commenterUsername,
         commentText: event.commentText,
         postId: event.postId,
+        runAt,
       });
 
       if (inserted) {
         enqueuedCount++;
 
-        // Auto-latch next_post rule to this post ID
         if (
           match.rule.scopeType === "next_post" &&
           (!match.rule.targetMediaIds || match.rule.targetMediaIds.length === 0)
         ) {
-          void supabaseAdmin
+          await supabaseAdmin
             .from("automation_rules")
             .update({
               target_media_ids: [event.postId],
@@ -103,21 +107,19 @@ export async function POST(req: Request) {
               scope_type: "specific",
               updated_at: new Date().toISOString(),
             })
-            .eq("id", match.rule.id)
-            .then(() => automationsService.clearAccountCache(account.id));
+            .eq("id", match.rule.id);
+          automationsService.clearAccountCache(account.id);
         }
       }
     }
   } catch (error: unknown) {
     console.error("Database ingestion error during webhook processing:", error);
-    // Return 500 only on internal database write failures so Meta retries delivery
     return new Response(JSON.stringify({ error: "Ingestion failure" }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
     });
   }
 
-  // 7. Non-blocking worker kick via Next.js after() with safe test fallback
   try {
     after(async () => {
       try {
@@ -127,8 +129,6 @@ export async function POST(req: Request) {
       }
     });
   } catch {
-    // When invoked outside Next.js request context (e.g. unit/integration test)
-    // schedule via microtask without throwing
     queueMicrotask(() => {
       void workerPipeline.drainBatch().catch(() => {});
     });

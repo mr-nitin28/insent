@@ -9,10 +9,12 @@ import type {
   SendResult,
   ConnectedAccount,
   RefreshResult,
+  SendMessageOptions,
 } from "../types";
 import { verifyInstagramSignature } from "./signature";
 import { metaClient, MetaApiError } from "./meta-client";
 import { instagramWebhookSchema, type InstagramWebhookPayload } from "./schemas";
+import { mapInstagramSendError, normalizeInstagramPayload } from "./normalizer";
 
 export class InstagramChannelAdapter implements ChannelAdapter {
   public readonly id = "instagram";
@@ -33,105 +35,41 @@ export class InstagramChannelAdapter implements ChannelAdapter {
   }
 
   normalize(payload: unknown): InboundEvent[] {
-    const data = instagramWebhookSchema.parse(payload);
-    const events: InboundEvent[] = [];
-
-    for (const entry of data.entry) {
-      const accountId = entry.id;
-      for (const change of entry.changes) {
-        if (change.field === "comments" && change.value) {
-          const val = change.value;
-          if (val.id && accountId) {
-            events.push({
-              channelId: this.id,
-              accountId,
-              commentId: val.id,
-              commenterId: val.from?.id ?? "",
-              commenterUsername: val.from?.username ?? "",
-              commentText: val.text ?? "",
-              postId: val.media?.id ?? "",
-              parentId: val.parent_id ?? null,
-              timestamp: val.created_time ? new Date(val.created_time * 1000) : new Date(),
-              rawEvent: change,
-            });
-          }
-        }
-      }
-    }
-    return events;
+    return normalizeInstagramPayload(this.id, payload);
   }
 
-  async send(account: AccountCredentials, event: InboundEvent, text: string): Promise<SendResult> {
+  async send(
+    account: AccountCredentials,
+    event: InboundEvent,
+    text: string,
+    options?: SendMessageOptions,
+  ): Promise<SendResult> {
     try {
-      const res = await metaClient.sendPrivateReply(
+      const isDirectThread = event.triggerType === "dm" || event.triggerType === "story_reply";
+      const recipient = isDirectThread
+        ? { id: event.commenterId }
+        : { comment_id: event.commentId };
+      const res = await metaClient.sendMessage(
         account.accountId,
-        event.commentId,
+        recipient,
         text,
         account.decryptedAccessToken,
+        options?.quickReplies,
       );
-      return {
-        type: "sent",
-        messageId: res.message_id ?? `msg_${Date.now()}`,
-      };
+      return { type: "sent", messageId: res.message_id ?? `msg_${Date.now()}` };
     } catch (err: unknown) {
-      if (err instanceof MetaApiError) {
-        if (err.code === 190) {
-          return {
-            type: "failed",
-            permanent: true,
-            requiresReauth: true,
-            reason: "Instagram access token expired or revoked (Meta 190)",
-          };
-        }
-        if (
-          err.code === 368 ||
-          err.message.toLowerCase().includes("deemed abusive") ||
-          err.message.toLowerCase().includes("going too fast") ||
-          err.message.toLowerCase().includes("blocked from using it")
-        ) {
-          return {
-            type: "failed",
-            permanent: true,
-            isRestricted: true,
-            reason:
-              "Instagram policy restriction or velocity block encountered (Meta 368). All sends halted immediately to protect your account.",
-          };
-        }
-        if (err.code === 4 || err.code === 17) {
-          return {
-            type: "retry",
-            delaySeconds: 300,
-            reason: `Meta rate limit encountered (Code ${err.code})`,
-          };
-        }
-        if (err.code === 100 && (err.subcode === 10900 || err.message.includes("already"))) {
-          return {
-            type: "failed",
-            permanent: true,
-            isDuplicate: true,
-            reason: "Comment has already been replied to on Meta platform",
-          };
-        }
-        if (err.code === 1) {
-          return {
-            type: "unknown",
-            reason: "Meta returned generic code 1; delivery unconfirmed. Resends halted.",
-          };
-        }
-      }
-      const message = err instanceof Error ? err.message : String(err);
-      return {
-        type: "unknown",
-        reason: `Delivery outcome unconfirmed due to transport failure: ${message}`,
-      };
+      return mapInstagramSendError(err);
     }
   }
 
-  async replyPublicly?(
+  async replyPublicly(
     account: AccountCredentials,
     event: InboundEvent,
     text: string,
   ): Promise<SendResult> {
+    if (event.triggerType === "dm" || event.triggerType === "story_reply") {
+      return { type: "failed", permanent: true, reason: "Public replies only apply to comments" };
+    }
     try {
       const res = await metaClient.replyToCommentPublicly(
         event.commentId,
@@ -143,6 +81,10 @@ export class InstagramChannelAdapter implements ChannelAdapter {
       const message = err instanceof Error ? err.message : String(err);
       return { type: "failed", permanent: false, reason: `Public reply failed: ${message}` };
     }
+  }
+
+  async checkUserFollows(account: AccountCredentials, userId: string): Promise<boolean | null> {
+    return metaClient.checkUserFollowsBusiness(userId, account.decryptedAccessToken);
   }
 
   connectUrl(state: string): string {
@@ -194,6 +136,7 @@ export class InstagramChannelAdapter implements ChannelAdapter {
     const res = await metaClient.fetchMediaComments(mediaId, account.decryptedAccessToken);
     return res.data.map((item) => ({
       channelId: this.id,
+      triggerType: "comment" as const,
       accountId: account.accountId,
       commentId: item.id,
       commenterId: item.from?.id ?? "",

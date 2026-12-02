@@ -10,11 +10,12 @@ interface ConnectAccountModalProps {
 }
 
 export function ConnectAccountModal({ isOpen, onClose, onConnected }: ConnectAccountModalProps) {
-  const [activeTab, setActiveTab] = useState<"token" | "oauth">("token");
+  const [activeTab, setActiveTab] = useState<"oauth" | "token">("oauth");
   const [username, setUsername] = useState("");
   const [accessToken, setAccessToken] = useState("");
   const [accountId, setAccountId] = useState("");
   const [hourlyCap, setHourlyCap] = useState("600");
+  const [simulationMode, setSimulationMode] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,6 +35,7 @@ export function ConnectAccountModal({ isOpen, onClose, onConnected }: ConnectAcc
           accessToken: accessToken.trim(),
           accountId: accountId.trim() || undefined,
           hourlyCap: Number(hourlyCap) || 600,
+          simulationMode,
         }),
       });
 
@@ -60,13 +62,13 @@ export function ConnectAccountModal({ isOpen, onClose, onConnected }: ConnectAcc
       <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-[0_20px_50px_rgba(15,23,42,0.18)]">
         <div className="flex items-center justify-between pb-4 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 text-white font-medium text-sm shadow-[0_2px_8px_rgba(225,48,108,0.25)]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 text-white font-medium text-sm">
               IG
             </div>
             <div>
               <h2 className="text-base font-semibold text-slate-800">Connect Instagram Account</h2>
               <p className="text-xs font-normal text-slate-500">
-                Secure AES-256-GCM token storage at rest.
+                Secure AES-256-GCM token storage & CSRF-protected OAuth.
               </p>
             </div>
           </div>
@@ -79,19 +81,7 @@ export function ConnectAccountModal({ isOpen, onClose, onConnected }: ConnectAcc
           </button>
         </div>
 
-        {/* Tab selection */}
         <div className="mt-4 flex rounded-xl bg-slate-100/80 p-1 border border-slate-200/70 text-xs font-medium">
-          <button
-            type="button"
-            onClick={() => setActiveTab("token")}
-            className={`flex-1 rounded-lg py-1.5 transition ${
-              activeTab === "token"
-                ? "bg-white text-slate-800 shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
-                : "text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            Direct Token (Instant)
-          </button>
           <button
             type="button"
             onClick={() => setActiveTab("oauth")}
@@ -102,6 +92,17 @@ export function ConnectAccountModal({ isOpen, onClose, onConnected }: ConnectAcc
             }`}
           >
             Instagram OAuth Login
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("token")}
+            className={`flex-1 rounded-lg py-1.5 transition ${
+              activeTab === "token"
+                ? "bg-white text-slate-800 shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            Direct Token
           </button>
         </div>
 
@@ -125,7 +126,7 @@ export function ConnectAccountModal({ isOpen, onClose, onConnected }: ConnectAcc
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="your_handle"
-                  className="w-full rounded-lg border border-slate-300 bg-white pl-7 pr-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                  className="w-full rounded-lg border border-slate-300 bg-white pl-7 pr-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-900 focus:outline-none"
                 />
               </div>
             </div>
@@ -139,11 +140,11 @@ export function ConnectAccountModal({ isOpen, onClose, onConnected }: ConnectAcc
                 rows={3}
                 value={accessToken}
                 onChange={(e) => setAccessToken(e.target.value)}
-                placeholder="EAA..."
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-mono text-slate-900 placeholder-slate-400 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                placeholder="IGQ... or EAA..."
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-mono text-slate-900 placeholder-slate-400 focus:border-slate-900 focus:outline-none"
               />
               <p className="mt-1 text-[11px] text-slate-500">
-                Obtained from Meta App Developer Dashboard or Graph API Explorer.
+                Validated live against Meta Graph API unless Dev Simulation Mode is enabled.
               </p>
             </div>
 
@@ -157,7 +158,7 @@ export function ConnectAccountModal({ isOpen, onClose, onConnected }: ConnectAcc
                   value={accountId}
                   onChange={(e) => setAccountId(e.target.value)}
                   placeholder="Auto-detected if empty"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
               </div>
               <div>
@@ -170,59 +171,69 @@ export function ConnectAccountModal({ isOpen, onClose, onConnected }: ConnectAcc
                   max={1000}
                   value={hourlyCap}
                   onChange={(e) => setHourlyCap(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
               </div>
             </div>
 
-            <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-2.5">
+            <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={simulationMode}
+                onChange={(e) => setSimulationMode(e.target.checked)}
+                className="rounded border-slate-300"
+              />
+              <span>Offline simulation token (development testing only)</span>
+            </label>
+
+            <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border border-slate-200/80 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition active:scale-95 text-center"
+                className="rounded-xl border border-slate-200/80 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition text-center"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-medium text-white shadow-[0_1px_3px_rgba(15,23,42,0.12),0_4px_12px_rgba(15,23,42,0.08)] hover:bg-slate-800 transition active:scale-95 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 transition disabled:opacity-50"
               >
                 <Key className="h-3.5 w-3.5" />
-                {loading ? "Encrypting & Connecting..." : "Save & Connect"}
+                {loading ? "Verifying & Encrypting..." : "Save & Connect"}
               </button>
             </div>
           </form>
         ) : (
           <div className="mt-4 space-y-4 py-2 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 text-white shadow-[0_4px_16px_rgba(225,48,108,0.25)]">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 text-white">
               <Instagram className="h-7 w-7" />
             </div>
             <div className="max-w-xs mx-auto">
               <h3 className="text-sm font-semibold text-slate-800">Authorize with Instagram</h3>
               <p className="mt-1 text-xs font-normal text-slate-500">
-                You will be redirected to Instagram to approve DM and comment automation permissions
-                for your creator profile.
+                Redirects to Meta to approve comment, story, and DM automation permissions.
               </p>
             </div>
             <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-left flex items-start gap-2.5">
               <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
               <p className="text-[11px] text-slate-600 font-normal">
-                Tokens are exchanged for 60-day credentials and encrypted using AES-256-GCM.
+                OAuth state is bound in a signed HttpOnly cookie and tokens are encrypted at rest
+                with AES-256-GCM.
               </p>
             </div>
             <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border border-slate-200/80 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition active:scale-95 text-center"
+                className="rounded-xl border border-slate-200/80 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition text-center"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleOAuthRedirect}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 via-rose-500 to-purple-600 px-5 py-2 text-xs font-medium text-white shadow-[0_2px_10px_rgba(225,48,108,0.22)] hover:opacity-95 transition active:scale-95"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 via-rose-500 to-purple-600 px-5 py-2 text-xs font-medium text-white hover:opacity-95 transition"
               >
                 Continue to Meta
                 <ArrowRight className="h-3.5 w-3.5" />

@@ -2,6 +2,14 @@
  * Dashboard UI TypeScript contracts.
  */
 
+export type ScopeType = "specific" | "all" | "next_post" | "story";
+export type TriggerType = "comment" | "story_reply" | "dm" | "live_comment";
+
+export interface QuickReplyOption {
+  title: string;
+  payload: string;
+}
+
 export interface DashboardStats {
   pending: number;
   sending: number;
@@ -9,6 +17,8 @@ export interface DashboardStats {
   failed: number;
   unknownDelivery: number;
   total: number;
+  conversionsCount?: number;
+  conversionsRevenue?: number;
 }
 
 export interface DashboardAccount {
@@ -18,12 +28,10 @@ export interface DashboardAccount {
   username: string;
   name: string | null;
   profile_picture_url: string | null;
-  status: "connected" | "needs_reauth" | "disconnected";
+  status: "connected" | "needs_reauth" | "restricted" | "disconnected";
   hourly_cap: number;
   created_at: string;
 }
-
-export type ScopeType = "specific" | "all" | "next_post" | "story";
 
 export interface MediaSnapshotItem {
   id: string;
@@ -37,10 +45,14 @@ export interface MediaSnapshotItem {
 
 export interface DashboardRule {
   id: string;
+  account_id?: string;
   name: string;
   priority: number;
   match_mode: "exact" | "whole_word" | "contains";
   keywords: string[];
+  exclude_keywords?: string[];
+  catch_all?: boolean;
+  trigger_type?: TriggerType;
   scope_type?: ScopeType;
   target_media_ids?: string[];
   target_media_snapshot?: MediaSnapshotItem[];
@@ -48,6 +60,10 @@ export interface DashboardRule {
   destination_ref: string;
   message_template: string;
   public_reply_template: string | null;
+  quick_replies?: QuickReplyOption[];
+  follow_gate_enabled?: boolean;
+  follow_gate_message?: string | null;
+  delay_seconds?: number;
   status: "active" | "paused";
   created_at: string;
 }
@@ -65,9 +81,22 @@ export interface DashboardRun {
   sent_at: string | null;
 }
 
+export interface WorkspaceSettingsData {
+  workspaceId: string;
+  brandName: string;
+  shortlinkBaseUrl: string;
+  disclosureText: string;
+  defaultHourlyCap: number;
+  defaultDailyCapPerRule: number;
+  retentionDays: number;
+  outboundWebhookUrl: string | null;
+  outboundWebhookSecret: string | null;
+}
+
 export interface DashboardData {
   stats: DashboardStats;
   killSwitchActive: boolean;
+  workspaceSettings?: WorkspaceSettingsData;
   accounts: DashboardAccount[];
   rules: DashboardRule[];
   recentRuns: DashboardRun[];

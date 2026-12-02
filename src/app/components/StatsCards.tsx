@@ -45,8 +45,11 @@ export function StatsCards({ stats }: StatsCardsProps) {
       bgColor: "bg-rose-50",
     },
     {
-      label: "Total Lifetime Runs",
-      value: stats.total,
+      label:
+        (stats.conversionsCount ?? 0) > 0
+          ? `Conversions ($${(stats.conversionsRevenue ?? 0).toFixed(0)})`
+          : "Total Lifetime Runs",
+      value: (stats.conversionsCount ?? 0) > 0 ? (stats.conversionsCount ?? 0) : stats.total,
       icon: Inbox,
       color: "text-slate-600",
       bgColor: "bg-slate-100",
@@ -60,11 +63,11 @@ export function StatsCards({ stats }: StatsCardsProps) {
         return (
           <div
             key={card.label}
-            className="group rounded-2xl border border-slate-200/70 bg-white p-3.5 sm:p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03),0_4px_14px_rgba(15,23,42,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300/80 hover:shadow-[0_4px_18px_rgba(15,23,42,0.07)]"
+            className="group rounded-2xl border border-slate-200/70 bg-white p-3.5 sm:p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03),0_4px_14px_rgba(15,23,42,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300/80"
           >
             <div className="flex items-center justify-between">
               <span
-                className={`flex h-8 w-8 items-center justify-center rounded-xl border border-slate-100 ${card.bgColor} ${card.color} shadow-[0_1px_2px_rgba(0,0,0,0.02)]`}
+                className={`flex h-8 w-8 items-center justify-center rounded-xl border border-slate-100 ${card.bgColor} ${card.color}`}
               >
                 <Icon className="h-4 w-4" />
               </span>
@@ -73,7 +76,7 @@ export function StatsCards({ stats }: StatsCardsProps) {
               <div className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-800 tabular-nums">
                 {card.value}
               </div>
-              <div className="mt-1 text-[11px] sm:text-xs leading-snug sm:leading-normal font-normal text-slate-500 line-clamp-2 sm:line-clamp-1 group-hover:text-slate-600 transition-colors">
+              <div className="mt-1 text-[11px] sm:text-xs leading-snug font-normal text-slate-500 line-clamp-2 sm:line-clamp-1">
                 {card.label}
               </div>
             </div>

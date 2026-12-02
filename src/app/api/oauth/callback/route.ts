@@ -1,20 +1,32 @@
 /**
  * Instagram OAuth Callback Endpoint.
- * Exchanges authorization code for long-lived token, encrypts credentials,
- * and saves/updates social_accounts.
+ * Validates CSRF state cookie, exchanges code for long-lived token,
+ * encrypts credentials with AES-256-GCM, and upserts social_accounts.
  */
 
 import { NextResponse } from "next/server";
 import { instagramAdapter } from "@/channels/instagram/adapter";
 import { encryptToken } from "@/channels/instagram/crypto";
 import { supabaseAdmin } from "@/lib/supabase";
-import { getOrCreateDefaultWorkspace } from "@/lib/workspace";
+import {
+  OAUTH_STATE_COOKIE_NAME,
+  parseCookieValue,
+  safeCompareStrings,
+  verifySignedPayload,
+} from "@/lib/auth";
 
 export const runtime = "nodejs";
+
+interface OAuthStateCookie {
+  readonly nonce: string;
+  readonly workspaceId: string;
+  readonly exp: number;
+}
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const code = searchParams.get("code");
+  const stateParam = searchParams.get("state");
   const error = searchParams.get("error_description") || searchParams.get("error");
 
   if (error || !code) {
@@ -22,18 +34,29 @@ export async function GET(req: Request) {
     return NextResponse.redirect(new URL(`/?error=${errorMsg}`, req.url));
   }
 
+  const rawCookie = parseCookieValue(req.headers.get("cookie"), OAUTH_STATE_COOKIE_NAME);
+  const verifiedState = verifySignedPayload<OAuthStateCookie>(rawCookie);
+
+  if (
+    !verifiedState ||
+    !stateParam ||
+    verifiedState.exp < Date.now() ||
+    !safeCompareStrings(stateParam, verifiedState.nonce)
+  ) {
+    const msg = encodeURIComponent("Invalid or expired OAuth state (CSRF validation failed)");
+    return NextResponse.redirect(new URL(`/?error=${msg}`, req.url));
+  }
+
   try {
     const account = await instagramAdapter.completeConnect(code);
     const encrypted = encryptToken(account.accessToken);
-    const workspaceId = await getOrCreateDefaultWorkspace();
-
     const expiresAt = account.expiresIn
       ? new Date(Date.now() + account.expiresIn * 1000).toISOString()
       : null;
 
     const { error: upsertErr } = await supabaseAdmin.from("social_accounts").upsert(
       {
-        workspace_id: workspaceId,
+        workspace_id: verifiedState.workspaceId,
         platform: account.platform,
         account_id: account.accountId,
         username: account.username,
@@ -55,9 +78,13 @@ export async function GET(req: Request) {
       throw new Error(`Database error saving account: ${upsertErr.message}`);
     }
 
-    return NextResponse.redirect(new URL("/?connected=success", req.url));
+    const response = NextResponse.redirect(new URL("/?connected=success", req.url));
+    response.cookies.set(OAUTH_STATE_COOKIE_NAME, "", { path: "/", maxAge: 0 });
+    return response;
   } catch (err: unknown) {
     const message = encodeURIComponent(err instanceof Error ? err.message : String(err));
-    return NextResponse.redirect(new URL(`/?error=${message}`, req.url));
+    const response = NextResponse.redirect(new URL(`/?error=${message}`, req.url));
+    response.cookies.set(OAUTH_STATE_COOKIE_NAME, "", { path: "/", maxAge: 0 });
+    return response;
   }
 }
