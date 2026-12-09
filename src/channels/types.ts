@@ -26,6 +26,28 @@ export interface AccountCredentials {
   readonly accountId: string;
   readonly username: string;
   readonly decryptedAccessToken: string;
+  readonly decryptedRefreshToken?: string | null;
+  readonly accountType?: string;
+  readonly accountMetadata?: Record<string, unknown>;
+}
+
+export interface ChannelContentItem {
+  readonly id: string;
+  readonly caption?: string;
+  readonly permalink?: string;
+  readonly mediaUrl?: string;
+  readonly thumbnailUrl?: string;
+  readonly mediaProductType?: "FEED" | "REELS" | "STORY" | "POST";
+  readonly timestamp?: string;
+}
+
+export interface ChannelContentResponse {
+  readonly media: ChannelContentItem[];
+  readonly paging?: {
+    readonly cursors?: { readonly before?: string; readonly after?: string };
+    readonly next?: string;
+    readonly previous?: string;
+  };
 }
 
 export interface SendMessageOptions {
@@ -53,14 +75,25 @@ export interface ConnectedAccount {
   readonly profilePictureUrl?: string;
   readonly accessToken: string;
   readonly expiresIn?: number;
+  readonly refreshToken?: string;
+  readonly refreshExpiresIn?: number;
+  readonly accountType?: string;
+  readonly accountMetadata?: Record<string, unknown>;
 }
 
 export type RefreshResult =
-  | { readonly success: true; readonly newAccessToken: string; readonly expiresIn?: number }
+  | {
+      readonly success: true;
+      readonly newAccessToken: string;
+      readonly expiresIn?: number;
+      readonly newRefreshToken?: string;
+      readonly refreshExpiresIn?: number;
+    }
   | { readonly success: false; readonly reason: string; readonly requiresReauth: boolean };
 
 export interface ChannelAdapter {
   readonly id: string;
+  readonly supportsSeparatePublicReply?: boolean;
   verifyAndParse(req: Request): Promise<unknown>;
   normalize(payload: unknown): InboundEvent[];
   send(
@@ -75,6 +108,10 @@ export interface ChannelAdapter {
     text: string,
   ): Promise<SendResult>;
   checkUserFollows?(account: AccountCredentials, userId: string): Promise<boolean | null>;
+  fetchContent?(
+    account: AccountCredentials,
+    options?: { type?: string; limit?: number; after?: string },
+  ): Promise<ChannelContentResponse>;
   connectUrl(state: string): string;
   completeConnect(code: string): Promise<ConnectedAccount>;
   refreshCredentials(account: AccountCredentials): Promise<RefreshResult>;

@@ -28,6 +28,8 @@ export function RuleTesterCard({ accounts }: RuleTesterCardProps) {
 
   const activeAccountId =
     (accountId && accounts.some((a) => a.id === accountId) ? accountId : accounts[0]?.id) || "";
+  const activeAccount = accounts.find((a) => a.id === activeAccountId);
+  const isLinkedIn = activeAccount?.platform === "linkedin";
 
   async function handleRunTest(e: React.FormEvent) {
     e.preventDefault();
@@ -74,12 +76,15 @@ export function RuleTesterCard({ accounts }: RuleTesterCardProps) {
           <div className="grid grid-cols-2 gap-2">
             <select
               value={activeAccountId}
-              onChange={(e) => setAccountId(e.target.value)}
+              onChange={(e) => {
+                setAccountId(e.target.value);
+                setTriggerType("comment");
+              }}
               className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
             >
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
-                  @{a.username}
+                  [{a.platform.toUpperCase()}] {a.name || `@${a.username}`}
                 </option>
               ))}
             </select>
@@ -89,10 +94,16 @@ export function RuleTesterCard({ accounts }: RuleTesterCardProps) {
               onChange={(e) => setTriggerType(e.target.value as TriggerType)}
               className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
             >
-              <option value="comment">Comment</option>
-              <option value="story_reply">Story Reply</option>
-              <option value="dm">Direct Message</option>
-              <option value="live_comment">Live Comment</option>
+              <option value="comment">{isLinkedIn ? "LinkedIn Comment" : "Comment"}</option>
+              {isLinkedIn ? (
+                <option value="comment_reply">Thread Follow-Up</option>
+              ) : (
+                <>
+                  <option value="story_reply">Story Reply</option>
+                  <option value="dm">Direct Message</option>
+                  <option value="live_comment">Live Comment</option>
+                </>
+              )}
             </select>
           </div>
 

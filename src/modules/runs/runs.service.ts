@@ -12,7 +12,10 @@ export interface AutomationRunRow {
   readonly account_id: string;
   readonly rule_id: string | null;
   readonly trigger_type?: TriggerType;
+  readonly channel_platform?: string;
   readonly comment_id: string;
+  readonly parent_comment_id?: string | null;
+  readonly actor_urn?: string | null;
   readonly commenter_id: string | null;
   readonly commenter_username: string | null;
   readonly comment_text: string | null;
@@ -24,6 +27,7 @@ export interface AutomationRunRow {
   readonly claimed_at: string | null;
   readonly sent_at: string | null;
   readonly message_id: string | null;
+  readonly pii_expires_at?: string | null;
   readonly created_at: string;
 }
 
@@ -32,12 +36,16 @@ export interface EnqueueRunInput {
   readonly accountId: string;
   readonly ruleId: string;
   readonly triggerType?: TriggerType;
+  readonly channelPlatform?: string;
   readonly commentId: string;
+  readonly parentCommentId?: string | null;
+  readonly actorUrn?: string | null;
   readonly commenterId: string;
   readonly commenterUsername: string;
   readonly commentText: string;
   readonly postId: string;
   readonly runAt?: Date;
+  readonly piiExpiresAt?: Date;
 }
 
 export const runsService = {
@@ -56,11 +64,24 @@ export const runsService = {
       run_at: (input.runAt ?? new Date()).toISOString(),
     };
 
-    let { error } = await supabaseAdmin
-      .from("automation_runs")
-      .insert({ ...basePayload, trigger_type: input.triggerType ?? "comment" });
+    const extendedPayload = {
+      ...basePayload,
+      trigger_type: input.triggerType ?? "comment",
+      channel_platform: input.channelPlatform ?? "instagram",
+      parent_comment_id: input.parentCommentId ?? null,
+      actor_urn: input.actorUrn ?? null,
+      pii_expires_at: input.piiExpiresAt ? input.piiExpiresAt.toISOString() : null,
+    };
 
-    if (error && (error.message.includes("trigger_type") || error.code === "42703")) {
+    let { error } = await supabaseAdmin.from("automation_runs").insert(extendedPayload);
+
+    if (
+      error &&
+      (error.message.includes("does not exist") ||
+        error.message.includes("trigger_type") ||
+        error.code === "42703" ||
+        error.code === "PGRST204")
+    ) {
       const fb = await supabaseAdmin.from("automation_runs").insert(basePayload);
       error = fb.error;
     }

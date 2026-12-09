@@ -1,11 +1,19 @@
 "use client";
 
-import { MessageCircle, MessageSquare, Radio, Clock, ShieldCheck } from "lucide-react";
+import {
+  MessageCircle,
+  MessageSquare,
+  Radio,
+  Clock,
+  ShieldCheck,
+  CornerDownRight,
+} from "lucide-react";
 import { useState } from "react";
-import type { QuickReplyOption, TriggerType } from "./types";
+import type { FollowupSequenceData, QuickReplyOption, TriggerType } from "./types";
 import { QuickRepliesInput } from "./QuickRepliesInput";
 
 interface RuleAdvancedFieldsProps {
+  platform?: "instagram" | "linkedin";
   triggerType: TriggerType;
   catchAll: boolean;
   excludeKeywords: string[];
@@ -13,6 +21,8 @@ interface RuleAdvancedFieldsProps {
   followGateMessage: string;
   delaySeconds: string;
   quickReplies: QuickReplyOption[];
+  followupSequenceId?: string;
+  sequences?: FollowupSequenceData[];
   onChangeTriggerType: (t: TriggerType) => void;
   onChangeCatchAll: (val: boolean) => void;
   onChangeExcludeKeywords: (kws: string[]) => void;
@@ -20,16 +30,23 @@ interface RuleAdvancedFieldsProps {
   onChangeFollowGateMessage: (msg: string) => void;
   onChangeDelaySeconds: (val: string) => void;
   onChangeQuickReplies: (qrs: QuickReplyOption[]) => void;
+  onChangeFollowupSequenceId?: (id: string) => void;
 }
 
-const TRIGGERS: Array<{ id: TriggerType; label: string; icon: typeof MessageSquare }> = [
+const IG_TRIGGERS: Array<{ id: TriggerType; label: string; icon: typeof MessageSquare }> = [
   { id: "comment", label: "Post/Reel Comment", icon: MessageSquare },
   { id: "story_reply", label: "Story Reply", icon: Clock },
   { id: "dm", label: "Direct Message", icon: MessageCircle },
   { id: "live_comment", label: "Live Comment", icon: Radio },
 ];
 
+const LI_TRIGGERS: Array<{ id: TriggerType; label: string; icon: typeof MessageSquare }> = [
+  { id: "comment", label: "Post Comment", icon: MessageSquare },
+  { id: "comment_reply", label: "Thread Follow-Up", icon: CornerDownRight },
+];
+
 export function RuleAdvancedFields({
+  platform = "instagram",
   triggerType,
   catchAll,
   excludeKeywords,
@@ -37,6 +54,8 @@ export function RuleAdvancedFields({
   followGateMessage,
   delaySeconds,
   quickReplies,
+  followupSequenceId = "",
+  sequences = [],
   onChangeTriggerType,
   onChangeCatchAll,
   onChangeExcludeKeywords,
@@ -44,8 +63,11 @@ export function RuleAdvancedFields({
   onChangeFollowGateMessage,
   onChangeDelaySeconds,
   onChangeQuickReplies,
+  onChangeFollowupSequenceId,
 }: RuleAdvancedFieldsProps) {
   const [exInput, setExInput] = useState("");
+  const isLinkedIn = platform === "linkedin";
+  const triggers = isLinkedIn ? LI_TRIGGERS : IG_TRIGGERS;
 
   function addExclude() {
     const t = exInput.trim();
@@ -59,8 +81,12 @@ export function RuleAdvancedFields({
     <div className="space-y-3">
       <div>
         <label className="block text-xs font-medium text-slate-700 mb-1.5">Channel Trigger</label>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-xl bg-slate-100 p-1">
-          {TRIGGERS.map((t) => {
+        <div
+          className={`grid gap-1.5 rounded-xl bg-slate-100 p-1 ${
+            isLinkedIn ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-4"
+          }`}
+        >
+          {triggers.map((t) => {
             const Icon = t.icon;
             const active = triggerType === t.id;
             return (
@@ -98,26 +124,46 @@ export function RuleAdvancedFields({
           </span>
         </label>
 
-        <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={followGateEnabled}
-            onChange={(e) => onChangeFollowGateEnabled(e.target.checked)}
-            className="mt-0.5 rounded border-slate-300"
-          />
-          <span>
-            <strong className="font-medium flex items-center gap-1">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-              Follow-to-Unlock Gate
-            </strong>
-            <span className="text-[11px] text-slate-500">
-              Ask non-followers to follow before sending link
+        {!isLinkedIn ? (
+          <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={followGateEnabled}
+              onChange={(e) => onChangeFollowGateEnabled(e.target.checked)}
+              className="mt-0.5 rounded border-slate-300"
+            />
+            <span>
+              <strong className="font-medium flex items-center gap-1">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                Follow-to-Unlock Gate
+              </strong>
+              <span className="text-[11px] text-slate-500">
+                Ask non-followers to follow before sending link
+              </span>
             </span>
-          </span>
-        </label>
+          </label>
+        ) : (
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Follow-Up Sequence (Optional)
+            </label>
+            <select
+              value={followupSequenceId}
+              onChange={(e) => onChangeFollowupSequenceId?.(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+            >
+              <option value="">None (Instant reply only)</option>
+              {sequences.map((seq) => (
+                <option key={seq.id} value={seq.id}>
+                  {seq.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
-      {followGateEnabled && (
+      {!isLinkedIn && followGateEnabled && (
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">
             Follow-Gate Prompt Message
@@ -192,7 +238,12 @@ export function RuleAdvancedFields({
         </div>
       </div>
 
-      <QuickRepliesInput quickReplies={quickReplies} onChangeQuickReplies={onChangeQuickReplies} />
+      {!isLinkedIn && (
+        <QuickRepliesInput
+          quickReplies={quickReplies}
+          onChangeQuickReplies={onChangeQuickReplies}
+        />
+      )}
     </div>
   );
 }

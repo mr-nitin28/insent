@@ -12,6 +12,17 @@ const envSchema = z.object({
   INSTAGRAM_APP_ID: z.string().min(1, "INSTAGRAM_APP_ID is required"),
   INSTAGRAM_APP_SECRET: z.string().min(1, "INSTAGRAM_APP_SECRET is required"),
   INSTAGRAM_WEBHOOK_VERIFY_TOKEN: z.string().min(1, "INSTAGRAM_WEBHOOK_VERIFY_TOKEN is required"),
+  LINKEDIN_CLIENT_ID: z.string().min(1).optional(),
+  LINKEDIN_CLIENT_SECRET: z.string().min(1).optional(),
+  LINKEDIN_API_VERSION: z
+    .string()
+    .regex(/^\d{6}$/)
+    .default("202610"),
+  LINKEDIN_OAUTH_SCOPES: z
+    .string()
+    .default(
+      "openid,profile,rw_organization_admin,r_organization_social,w_organization_social,r_organization_social_feed,w_organization_social_feed",
+    ),
   TOKEN_ENCRYPTION_KEY: z
     .string()
     .length(64, "TOKEN_ENCRYPTION_KEY must be a 64-character hex string (32 bytes)")
@@ -57,6 +68,10 @@ function parseEnv(): Env {
     INSTAGRAM_WEBHOOK_VERIFY_TOKEN:
       process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN ||
       (isBuildOrTest ? "test-verify-token" : undefined),
+    LINKEDIN_CLIENT_ID: process.env.LINKEDIN_CLIENT_ID || undefined,
+    LINKEDIN_CLIENT_SECRET: process.env.LINKEDIN_CLIENT_SECRET || undefined,
+    LINKEDIN_API_VERSION: process.env.LINKEDIN_API_VERSION || "202610",
+    LINKEDIN_OAUTH_SCOPES: process.env.LINKEDIN_OAUTH_SCOPES || undefined,
     TOKEN_ENCRYPTION_KEY:
       process.env.TOKEN_ENCRYPTION_KEY ||
       (isBuildOrTest
@@ -88,3 +103,7 @@ function parseEnv(): Env {
 }
 
 export const env = parseEnv();
+
+export function isLinkedInConfigured(): boolean {
+  return Boolean(env.LINKEDIN_CLIENT_ID && env.LINKEDIN_CLIENT_SECRET);
+}

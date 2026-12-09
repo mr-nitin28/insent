@@ -18,6 +18,7 @@ import { mapInstagramSendError, normalizeInstagramPayload } from "./normalizer";
 
 export class InstagramChannelAdapter implements ChannelAdapter {
   public readonly id = "instagram";
+  public readonly supportsSeparatePublicReply = true;
 
   async verifyAndParse(req: Request): Promise<InstagramWebhookPayload> {
     const rawBody = await req.text();

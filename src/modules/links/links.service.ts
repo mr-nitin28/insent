@@ -2,12 +2,13 @@
  * Links service for tracked link generation, atomic click counting, bot filtering, and conversions.
  */
 
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabase";
 import { businessConfig } from "@/config/business.config";
 import { destinationRegistry } from "@/destinations/registry";
 import type { DestinationRef } from "@/destinations/types";
 import { outboundWebhookService } from "@/modules/webhooks/outbound-webhook.service";
+import { followupsService } from "@/modules/followups/followups.service";
 
 const BOT_USER_AGENTS = [
   /facebookexternalhit/i,
@@ -45,15 +46,17 @@ export const linksService = {
 
   async createTrackedLink(
     workspaceId: string,
-    ruleId: string,
+    ruleId: string | null,
     destinationRef: DestinationRef,
     runId?: string,
-  ): Promise<{ slug: string; targetUrl: string }> {
+  ): Promise<{ linkId: string; slug: string; targetUrl: string }> {
     const provider = destinationRegistry.get(destinationRef.providerId);
     const { url: targetUrl } = await provider.resolve(destinationRef);
     const slug = randomBytes(4).toString("hex");
+    const linkId = randomUUID();
 
     const baseRow = {
+      id: linkId,
       workspace_id: workspaceId,
       rule_id: ruleId,
       slug,
@@ -73,7 +76,7 @@ export const linksService = {
       throw new Error(`Failed to create tracked link: ${error.message}`);
     }
 
-    return { slug, targetUrl };
+    return { linkId, slug, targetUrl };
   },
 
   async recordClickAndResolve(
@@ -130,6 +133,7 @@ export const linksService = {
         slug: link.slug,
         destinationUrl: link.destination_url,
       });
+      void followupsService.handleLinkClicked(link.id);
     }
 
     return { destinationUrl: link.destination_url, trackedLinkId: link.id };
@@ -187,6 +191,9 @@ export const linksService = {
       value: input.value ?? 0,
       currency: input.currency ?? "USD",
     });
+    if (resolvedLinkId) {
+      void followupsService.handleConversion(resolvedLinkId);
+    }
 
     return { id: data.id, workspaceId: resolvedWorkspaceId };
   },

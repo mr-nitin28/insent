@@ -1,5 +1,5 @@
 /**
- * Pure core throttle decision engine.
+ * Pure core throttle decision engine (hourly rolling & daily UTC caps).
  */
 
 export type ThrottleAction =
@@ -12,12 +12,7 @@ export type ThrottleAction =
     };
 
 /**
- * Evaluates whether an account is permitted to send a DM now or must be throttled.
- *
- * @param sendsInLastHour - Number of messages already dispatched by this account in the past 60 minutes
- * @param hourlyCap - Maximum permitted sends per rolling hour
- * @param now - Current reference timestamp (defaults to new Date())
- * @param backoffSeconds - Duration in seconds to delay if cap is reached (defaults to 300s / 5 mins)
+ * Evaluates whether an account is permitted to send now or must be throttled by hourly cap.
  */
 export function evaluateThrottle(
   sendsInLastHour: number,
@@ -35,5 +30,29 @@ export function evaluateThrottle(
     delayUntil,
     delaySeconds: backoffSeconds,
     reason: `Account reached hourly cap (${sendsInLastHour}/${hourlyCap} sends in the last hour)`,
+  };
+}
+
+/**
+ * Evaluates daily UTC-resetting quota (required for LinkedIn 00:00 UTC limits).
+ */
+export function evaluateDailyThrottle(
+  sendsTodayUtc: number,
+  dailyCap: number,
+  now = new Date(),
+): ThrottleAction {
+  if (sendsTodayUtc < dailyCap) {
+    return { action: "send_now" };
+  }
+
+  const nextUtcMidnight = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 5),
+  );
+  const delaySeconds = Math.max(60, Math.ceil((nextUtcMidnight.getTime() - now.getTime()) / 1000));
+  return {
+    action: "delay",
+    delayUntil: nextUtcMidnight,
+    delaySeconds,
+    reason: `Account reached daily UTC cap (${sendsTodayUtc}/${dailyCap} sends today)`,
   };
 }

@@ -6,7 +6,7 @@
 
 import { NextResponse } from "next/server";
 import { instagramAdapter } from "@/channels/instagram/adapter";
-import { encryptToken } from "@/channels/instagram/crypto";
+import { encryptToken } from "@/lib/crypto";
 import { supabaseAdmin } from "@/lib/supabase";
 import {
   OAUTH_STATE_COOKIE_NAME,

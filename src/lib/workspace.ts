@@ -3,10 +3,17 @@
  */
 
 import { supabaseAdmin } from "./supabase";
+import { env } from "@/config/env";
 
 export const DEFAULT_WORKSPACE_ID = "a0000000-0000-0000-0000-000000000001";
 
+let verifiedDefaultWorkspace = false;
+
 export async function getOrCreateDefaultWorkspace(): Promise<string> {
+  if (verifiedDefaultWorkspace && env.NODE_ENV !== "test") {
+    return DEFAULT_WORKSPACE_ID;
+  }
+
   const { data } = await supabaseAdmin
     .from("workspaces")
     .select("id")
@@ -14,6 +21,7 @@ export async function getOrCreateDefaultWorkspace(): Promise<string> {
     .maybeSingle();
 
   if (data?.id) {
+    verifiedDefaultWorkspace = true;
     return data.id;
   }
 

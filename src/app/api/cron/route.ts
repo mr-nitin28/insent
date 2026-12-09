@@ -5,9 +5,10 @@
 import { businessConfig } from "@/config/business.config";
 import { verifyCronSecret } from "@/lib/auth";
 import { workerPipeline } from "@/modules/worker/worker-pipeline";
+import { followupRunner } from "@/modules/followups/followup-runner";
 import { retentionService } from "@/modules/retention/retention.service";
 import { accountsService } from "@/modules/accounts/accounts.service";
-import { instagramAdapter } from "@/channels/instagram/adapter";
+import { channelRegistry } from "@/channels/registry";
 import { auditService } from "@/modules/audit/audit.service";
 
 export const runtime = "nodejs";
@@ -21,18 +22,37 @@ export async function GET(req: Request) {
   }
 
   try {
-    const drainResult = await workerPipeline.drainBatch(20);
+    const [drainResult, followupResult] = await Promise.all([
+      workerPipeline.drainBatch(20),
+      followupRunner.drainDueFollowups(20),
+    ]);
 
     let refreshedTokens = 0;
     const expiring = await accountsService.findExpiringAccounts(7);
     for (const acc of expiring) {
-      const refresh = await instagramAdapter.refreshCredentials(acc);
-      if (refresh.success) {
-        await accountsService.updateCredentials(acc.id, refresh.newAccessToken, refresh.expiresIn);
-        void auditService.record(acc.workspaceId, "token_refreshed", "cron", { accountId: acc.id });
-        refreshedTokens++;
-      } else if (refresh.requiresReauth) {
-        await accountsService.updateAccountStatus(acc.id, "needs_reauth");
+      try {
+        const adapter = channelRegistry.get(acc.platform);
+        const refresh = await adapter.refreshCredentials(acc);
+        if (refresh.success) {
+          await accountsService.updateCredentials(
+            acc.id,
+            refresh.newAccessToken,
+            refresh.expiresIn,
+            {
+              newRefreshToken: refresh.newRefreshToken,
+              refreshExpiresIn: refresh.refreshExpiresIn,
+            },
+          );
+          void auditService.record(acc.workspaceId, "token_refreshed", "cron", {
+            accountId: acc.id,
+            platform: acc.platform,
+          });
+          refreshedTokens++;
+        } else if (refresh.requiresReauth) {
+          await accountsService.updateAccountStatus(acc.id, "needs_reauth");
+        }
+      } catch (refreshErr) {
+        console.error(`Cron token refresh error for account ${acc.id}:`, refreshErr);
       }
     }
 
@@ -45,6 +65,7 @@ export async function GET(req: Request) {
       JSON.stringify({
         success: true,
         queue: drainResult,
+        followups: followupResult,
         refreshedTokens,
         purgedExpiredRecords: purgedCount,
       }),

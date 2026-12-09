@@ -65,8 +65,8 @@ export function Header({
             </span>
           </div>
           <p className="mt-1.5 text-sm font-normal text-slate-500">
-            Universal Instagram automation engine across comments, stories, and DMs with zero Redis
-            overhead.
+            Universal Instagram &amp; LinkedIn automation engine across comments, threads, DMs, and
+            follow-up sequences.
           </p>
         </div>
 

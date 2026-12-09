@@ -5,12 +5,14 @@
 
 import type { ChannelAdapter } from "./types";
 import { instagramAdapter } from "./instagram/adapter";
+import { linkedinAdapter } from "./linkedin/adapter";
 
 class ChannelRegistry {
   private readonly adapters = new Map<string, ChannelAdapter>();
 
   constructor() {
     this.register(instagramAdapter);
+    this.register(linkedinAdapter);
   }
 
   register(adapter: ChannelAdapter): void {

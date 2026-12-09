@@ -9,3 +9,5 @@ export * from "./templates";
 export * from "./throttle";
 export * from "./status-machine";
 export * from "./errors";
+export * from "./channel-capabilities";
+export * from "./followups";

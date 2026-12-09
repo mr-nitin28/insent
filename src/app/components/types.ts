@@ -3,7 +3,7 @@
  */
 
 export type ScopeType = "specific" | "all" | "next_post" | "story";
-export type TriggerType = "comment" | "story_reply" | "dm" | "live_comment";
+export type TriggerType = "comment" | "story_reply" | "dm" | "live_comment" | "comment_reply";
 
 export interface QuickReplyOption {
   title: string;
@@ -30,6 +30,8 @@ export interface DashboardAccount {
   profile_picture_url: string | null;
   status: "connected" | "needs_reauth" | "restricted" | "disconnected";
   hourly_cap: number;
+  daily_cap?: number;
+  account_type?: string;
   created_at: string;
 }
 
@@ -39,7 +41,7 @@ export interface MediaSnapshotItem {
   permalink?: string;
   mediaUrl?: string;
   thumbnailUrl?: string;
-  mediaProductType?: "FEED" | "REELS" | "STORY";
+  mediaProductType?: "FEED" | "REELS" | "STORY" | "POST";
   timestamp?: string;
 }
 
@@ -64,6 +66,7 @@ export interface DashboardRule {
   follow_gate_enabled?: boolean;
   follow_gate_message?: string | null;
   delay_seconds?: number;
+  followup_sequence_id?: string | null;
   status: "active" | "paused";
   created_at: string;
 }
@@ -79,6 +82,42 @@ export interface DashboardRun {
   attempts: number;
   created_at: string;
   sent_at: string | null;
+}
+
+export interface FollowupStepData {
+  id: string;
+  step_order: number;
+  action_mode: "comment_reply" | "hitl_dm_copilot" | "outbound_webhook" | "partner_dm_api";
+  delay_minutes: number;
+  condition_type: "always" | "if_no_click" | "if_clicked" | "if_no_reply";
+  message_template: string;
+  destination_ref: string | null;
+}
+
+export interface FollowupSequenceData {
+  id: string;
+  account_id: string;
+  name: string;
+  stop_on_link_click: boolean;
+  stop_on_reply: boolean;
+  stop_on_conversion: boolean;
+  status: "active" | "paused";
+  followup_steps?: FollowupStepData[];
+  created_at: string;
+}
+
+export interface FollowupCopilotTask {
+  id: string;
+  sequence_id: string;
+  account_id: string;
+  prospect_urn: string | null;
+  prospect_handle: string | null;
+  post_urn: string;
+  root_comment_urn: string;
+  current_step_order: number;
+  rendered_draft: string | null;
+  updated_at: string;
+  followup_sequences?: { name: string } | null;
 }
 
 export interface WorkspaceSettingsData {
@@ -101,4 +140,6 @@ export interface DashboardData {
   rules: DashboardRule[];
   recentRuns: DashboardRun[];
   links: Array<{ id: string; slug: string; destination_url: string; click_count: number }>;
+  followupSequences?: FollowupSequenceData[];
+  copilotTasks?: FollowupCopilotTask[];
 }

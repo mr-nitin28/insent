@@ -33,6 +33,16 @@ export const businessConfigSchema = z.object({
     enableBotFiltering: z.boolean().default(true),
     enableDataRetentionCleanup: z.boolean().default(true),
   }),
+  channelDefaults: z
+    .record(
+      z.object({
+        hourlyCap: z.number().int().positive(),
+        dailyCap: z.number().int().positive(),
+        maxMessageLength: z.number().int().positive(),
+        piiRetentionHours: z.number().int().positive(),
+      }),
+    )
+    .optional(),
   plans: z
     .record(
       z.object({
@@ -54,7 +64,7 @@ export const defaultBusinessConfig: BusinessConfig = businessConfigSchema.parse(
     supportEmail: "support@anozik.com",
   },
   channels: {
-    enabled: ["instagram"],
+    enabled: ["instagram", "linkedin"],
     defaultChannel: "instagram",
   },
   destinations: {
@@ -81,6 +91,20 @@ export const defaultBusinessConfig: BusinessConfig = businessConfigSchema.parse(
     enableLinkTracking: true,
     enableBotFiltering: true,
     enableDataRetentionCleanup: true,
+  },
+  channelDefaults: {
+    instagram: {
+      hourlyCap: 600,
+      dailyCap: 5000,
+      maxMessageLength: 1000,
+      piiRetentionHours: 720,
+    },
+    linkedin: {
+      hourlyCap: 30,
+      dailyCap: 150,
+      maxMessageLength: 1250,
+      piiRetentionHours: 24,
+    },
   },
   plans: {
     creator: {

@@ -4,26 +4,36 @@ import { Film, Clock, Sparkles, Globe } from "lucide-react";
 import type { ScopeType } from "./types";
 
 interface ScopeSelectorProps {
+  platform?: "instagram" | "linkedin";
   scopeType: ScopeType;
   onChangeScopeType: (scope: ScopeType) => void;
 }
 
 const TABS = [
-  { id: "specific" as const, label: "Specific Post/Reel", icon: Film, color: "text-emerald-600" },
+  { id: "specific" as const, label: "Specific Post", icon: Film, color: "text-emerald-600" },
   { id: "story" as const, label: "Active Story", icon: Clock, color: "text-amber-600" },
   { id: "next_post" as const, label: "Next Post", icon: Sparkles, color: "text-indigo-600" },
   { id: "all" as const, label: "All Posts", icon: Globe, color: "text-slate-500" },
 ];
 
-export function ScopeSelector({ scopeType, onChangeScopeType }: ScopeSelectorProps) {
+export function ScopeSelector({
+  platform = "instagram",
+  scopeType,
+  onChangeScopeType,
+}: ScopeSelectorProps) {
+  const visibleTabs = platform === "linkedin" ? TABS.filter((t) => t.id !== "story") : TABS;
   return (
     <div className="space-y-3">
       <div>
         <label className="block text-xs font-medium text-slate-700 mb-1.5">
           Automation Target Scope
         </label>
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 rounded-xl bg-slate-100 p-1">
-          {TABS.map((tab) => {
+        <div
+          className={`grid gap-1.5 rounded-xl bg-slate-100 p-1 ${
+            platform === "linkedin" ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-4"
+          }`}
+        >
+          {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             const active = scopeType === tab.id;
             return (

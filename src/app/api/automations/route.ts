@@ -4,6 +4,7 @@
 
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { isMissingSchemaError } from "@/lib/supabase-errors";
 import { resolveWorkspaceSession, unauthorizedResponse } from "@/lib/auth";
 import { automationsService } from "@/modules/automations/automations.service";
 import { accountsService } from "@/modules/accounts/accounts.service";
@@ -41,13 +42,13 @@ export async function GET(req: Request) {
     const { data, error } = await supabaseAdmin
       .from("automation_rules")
       .select(
-        "id, workspace_id, account_id, name, priority, match_mode, keywords, exclude_keywords, catch_all, trigger_type, scope_type, target_media_ids, target_media_snapshot, post_scope, destination_ref, message_template, public_reply_template, quick_replies, follow_gate_enabled, follow_gate_message, delay_seconds, status, version, created_at",
+        "id, workspace_id, account_id, name, priority, match_mode, keywords, exclude_keywords, catch_all, trigger_type, scope_type, target_media_ids, target_media_snapshot, post_scope, destination_ref, message_template, public_reply_template, quick_replies, follow_gate_enabled, follow_gate_message, delay_seconds, followup_sequence_id, channel_options, status, version, created_at",
       )
       .eq("workspace_id", session.workspaceId)
       .order("priority", { ascending: true });
 
     if (error) {
-      if (error.message.includes("does not exist") || error.code === "42703") {
+      if (isMissingSchemaError(error)) {
         const fb = await supabaseAdmin
           .from("automation_rules")
           .select(
@@ -127,7 +128,10 @@ export async function POST(req: Request) {
       : body.postScope
         ? [String(body.postScope)]
         : [];
-    const mediaIds = await resolveShortcodesIfNeeded(accountId, rawMediaIds);
+    const mediaIds =
+      account.platform === "instagram"
+        ? await resolveShortcodesIfNeeded(accountId, rawMediaIds)
+        : rawMediaIds;
 
     await automationsService.validateDestination(destinationRef);
 
@@ -156,6 +160,11 @@ export async function POST(req: Request) {
       followGateEnabled: Boolean(body.followGateEnabled),
       followGateMessage: body.followGateMessage ? String(body.followGateMessage) : null,
       delaySeconds: Math.min(Math.max(Number(body.delaySeconds) || 0, 0), 3600),
+      followupSequenceId: body.followupSequenceId ? String(body.followupSequenceId) : null,
+      channelOptions:
+        body.channelOptions && typeof body.channelOptions === "object"
+          ? (body.channelOptions as Record<string, unknown>)
+          : {},
       status: "active",
     });
 

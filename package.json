@@ -19,6 +19,7 @@
     "check-deps": "tsx scripts/check-dependencies.ts",
     "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm check-deps && pnpm test && pnpm build",
     "simulate": "tsx --env-file=.env scripts/simulate-webhook.ts",
+    "simulate:linkedin": "tsx --env-file=.env scripts/simulate-linkedin-webhook.ts",
     "seed": "tsx --env-file=.env scripts/seed.ts"
   },
   "dependencies": {

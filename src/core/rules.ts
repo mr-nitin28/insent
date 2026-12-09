@@ -7,7 +7,7 @@ import { RuleOverlapError } from "./errors";
 import { doScopesOverlap, extractScope, type ScopeType } from "./rule-scopes";
 
 export { doScopesOverlap, extractScope, type ScopeType };
-export type TriggerType = "comment" | "story_reply" | "dm" | "live_comment";
+export type TriggerType = "comment" | "story_reply" | "dm" | "live_comment" | "comment_reply";
 
 export interface QuickReplyOption {
   readonly title: string;
@@ -46,6 +46,8 @@ export interface AutomationRule {
   readonly followGateEnabled?: boolean;
   readonly followGateMessage?: string | null;
   readonly delaySeconds?: number;
+  readonly followupSequenceId?: string | null;
+  readonly channelOptions?: Record<string, unknown>;
   readonly status: "active" | "paused";
   readonly version: number;
   readonly createdAt?: string;

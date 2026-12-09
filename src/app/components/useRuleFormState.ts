@@ -4,6 +4,7 @@ import { useState } from "react";
 import type {
   DashboardAccount,
   DashboardRule,
+  FollowupSequenceData,
   ScopeType,
   TriggerType,
   MediaSnapshotItem,
@@ -15,6 +16,7 @@ export function useRuleFormState(
   initialRule: DashboardRule | null,
   onRuleSaved: (isEdit: boolean) => void,
   onClose: () => void,
+  sequences: FollowupSequenceData[] = [],
 ) {
   const isEdit = Boolean(initialRule);
   const [accountId, setAccountId] = useState(initialRule?.account_id ?? accounts[0]?.id ?? "");
@@ -56,12 +58,18 @@ export function useRuleFormState(
   const [quickReplies, setQuickReplies] = useState<QuickReplyOption[]>(
     initialRule?.quick_replies ?? [],
   );
+  const [followupSequenceId, setFollowupSequenceId] = useState(
+    initialRule?.followup_sequence_id ?? "",
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const currentAccountId =
     (accountId && accounts.some((a) => a.id === accountId) ? accountId : accounts[0]?.id) || "";
   const currentAccount = accounts.find((a) => a.id === currentAccountId);
+  const accountPlatform: "instagram" | "linkedin" =
+    currentAccount?.platform === "linkedin" ? "linkedin" : "instagram";
+  const accountSequences = sequences.filter((s) => s.account_id === currentAccountId);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -80,10 +88,10 @@ export function useRuleFormState(
       (effectiveScope === "specific" || effectiveScope === "story") &&
       selectedMedia.length === 0
     ) {
-      return setError("Please select at least one post/reel, or switch target scope.");
+      return setError("Please select at least one post, or switch target scope.");
     }
 
-    const finalName = name.trim() || `Auto DM (${keywords.slice(0, 2).join(", ") || "All"})`;
+    const finalName = name.trim() || `Auto Reply (${keywords.slice(0, 2).join(", ") || "All"})`;
     setLoading(true);
     try {
       const payload = {
@@ -100,11 +108,16 @@ export function useRuleFormState(
         targetMediaSnapshot: selectedMedia,
         destinationRef: destinationRef.trim(),
         messageTemplate: messageTemplate.trim(),
-        publicReplyTemplate: triggerType === "comment" ? publicReply.trim() || null : null,
-        quickReplies,
-        followGateEnabled,
-        followGateMessage: followGateEnabled ? followGateMessage.trim() : null,
+        publicReplyTemplate:
+          accountPlatform === "instagram" && triggerType === "comment"
+            ? publicReply.trim() || null
+            : null,
+        quickReplies: accountPlatform === "instagram" ? quickReplies : [],
+        followGateEnabled: accountPlatform === "instagram" ? followGateEnabled : false,
+        followGateMessage:
+          accountPlatform === "instagram" && followGateEnabled ? followGateMessage.trim() : null,
         delaySeconds: Number(delaySeconds) || 0,
+        followupSequenceId: followupSequenceId || null,
       };
 
       const url = initialRule ? `/api/automations/${initialRule.id}` : "/api/automations";
@@ -130,6 +143,8 @@ export function useRuleFormState(
     isEdit,
     currentAccountId,
     currentAccount,
+    accountPlatform,
+    accountSequences,
     name,
     priority,
     matchMode,
@@ -146,6 +161,7 @@ export function useRuleFormState(
     followGateMessage,
     delaySeconds,
     quickReplies,
+    followupSequenceId,
     loading,
     error,
     setAccountId,
@@ -165,6 +181,7 @@ export function useRuleFormState(
     setFollowGateMessage,
     setDelaySeconds,
     setQuickReplies,
+    setFollowupSequenceId,
     handleSubmit,
   };
 }

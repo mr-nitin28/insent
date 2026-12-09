@@ -1,7 +1,12 @@
 "use client";
 
 import { X, Zap } from "lucide-react";
-import type { DashboardAccount, DashboardRule, WorkspaceSettingsData } from "./types";
+import type {
+  DashboardAccount,
+  DashboardRule,
+  FollowupSequenceData,
+  WorkspaceSettingsData,
+} from "./types";
 import { KeywordsInput } from "./KeywordsInput";
 import { MediaPickerGrid } from "./MediaPickerGrid";
 import { RuleAdvancedFields } from "./RuleAdvancedFields";
@@ -11,6 +16,7 @@ import { useRuleFormState } from "./useRuleFormState";
 interface CreateRuleModalProps {
   isOpen: boolean;
   accounts: DashboardAccount[];
+  sequences?: FollowupSequenceData[];
   initialRule?: DashboardRule | null;
   workspaceSettings?: WorkspaceSettingsData;
   onClose: () => void;
@@ -20,12 +26,13 @@ interface CreateRuleModalProps {
 export function CreateRuleModal({
   isOpen,
   accounts,
+  sequences = [],
   initialRule = null,
   workspaceSettings,
   onClose,
   onRuleSaved,
 }: CreateRuleModalProps) {
-  const form = useRuleFormState(accounts, initialRule, onRuleSaved, onClose);
+  const form = useRuleFormState(accounts, initialRule, onRuleSaved, onClose, sequences);
 
   if (!isOpen) return null;
 
@@ -58,7 +65,7 @@ export function CreateRuleModal({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Target Account
+                Target Channel Account
               </label>
               <select
                 value={form.currentAccountId}
@@ -66,12 +73,14 @@ export function CreateRuleModal({
                 onChange={(e) => {
                   form.setAccountId(e.target.value);
                   form.setSelectedMedia([]);
+                  form.setTriggerType("comment");
+                  form.setFollowupSequenceId("");
                 }}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none disabled:bg-slate-50"
               >
                 {accounts.map((acc) => (
                   <option key={acc.id} value={acc.id}>
-                    @{acc.username}
+                    [{acc.platform.toUpperCase()}] {acc.name || `@${acc.username}`}
                   </option>
                 ))}
               </select>
@@ -83,13 +92,18 @@ export function CreateRuleModal({
                 required
                 value={form.name}
                 onChange={(e) => form.setName(e.target.value)}
-                placeholder="e.g. Free Portfolio DM"
+                placeholder={
+                  form.accountPlatform === "linkedin"
+                    ? "e.g. LinkedIn Whitepaper Thread Reply"
+                    : "e.g. Free Portfolio DM"
+                }
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
               />
             </div>
           </div>
 
           <RuleAdvancedFields
+            platform={form.accountPlatform}
             triggerType={form.triggerType}
             catchAll={form.catchAll}
             excludeKeywords={form.excludeKeywords}
@@ -97,6 +111,8 @@ export function CreateRuleModal({
             followGateMessage={form.followGateMessage}
             delaySeconds={form.delaySeconds}
             quickReplies={form.quickReplies}
+            followupSequenceId={form.followupSequenceId}
+            sequences={form.accountSequences}
             onChangeTriggerType={(next) => {
               form.setTriggerType(next);
               if (next === "story_reply") form.setScopeType("story");
@@ -107,11 +123,13 @@ export function CreateRuleModal({
             onChangeFollowGateMessage={form.setFollowGateMessage}
             onChangeDelaySeconds={form.setDelaySeconds}
             onChangeQuickReplies={form.setQuickReplies}
+            onChangeFollowupSequenceId={form.setFollowupSequenceId}
           />
 
           {form.triggerType !== "dm" && (
             <MediaPickerGrid
               accountId={form.currentAccountId}
+              platform={form.accountPlatform}
               scopeType={form.triggerType === "story_reply" ? "story" : form.scopeType}
               selectedMedia={form.selectedMedia}
               onChangeScopeType={form.setScopeType}
@@ -150,6 +168,7 @@ export function CreateRuleModal({
           <KeywordsInput keywords={form.keywords} onChange={form.setKeywords} />
 
           <RuleTemplatesFields
+            platform={form.accountPlatform}
             triggerType={form.triggerType}
             destinationRef={form.destinationRef}
             messageTemplate={form.messageTemplate}

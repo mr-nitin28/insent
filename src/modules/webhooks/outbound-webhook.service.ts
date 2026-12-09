@@ -6,7 +6,12 @@ import { createHmac } from "node:crypto";
 import { workspaceSettingsService } from "@/modules/settings/workspace-settings.service";
 
 export type OutboundEventName =
-  "dm.sent" | "link.clicked" | "conversion.recorded" | "account.restricted";
+  | "dm.sent"
+  | "link.clicked"
+  | "conversion.recorded"
+  | "account.restricted"
+  | "followup.ready"
+  | "followup.sent";
 
 export const outboundWebhookService = {
   async emit(

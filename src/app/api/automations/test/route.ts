@@ -8,6 +8,7 @@ import { accountsService } from "@/modules/accounts/accounts.service";
 import { automationsService } from "@/modules/automations/automations.service";
 import { workspaceSettingsService } from "@/modules/settings/workspace-settings.service";
 import { chooseRule, type TriggerType } from "@/core/rules";
+import { getChannelCapabilities } from "@/core/channel-capabilities";
 import { previewTemplate } from "@/core/templates";
 
 export const runtime = "nodejs";
@@ -48,6 +49,7 @@ export async function POST(req: Request) {
     }
 
     const settings = await workspaceSettingsService.getForWorkspace(session.workspaceId);
+    const caps = getChannelCapabilities(account.platform);
     const simulatedLink = `${settings.shortlinkBaseUrl.replace(/\/+$/, "")}/r/preview01`;
 
     const dmPreview = previewTemplate(
@@ -59,6 +61,7 @@ export async function POST(req: Request) {
         account_username: account.username,
       },
       settings.disclosureText,
+      caps.maxMessageLength,
     );
 
     const publicReplyPreview = match.rule.publicReplyTemplate
@@ -78,6 +81,8 @@ export async function POST(req: Request) {
       triggerType: match.rule.triggerType ?? "comment",
       followGateEnabled: Boolean(match.rule.followGateEnabled),
       renderedDm: dmPreview.rendered,
+      dmLength: dmPreview.length,
+      dmError: dmPreview.error,
       renderedPublicReply: publicReplyPreview?.rendered ?? null,
     });
   } catch (err: unknown) {

@@ -85,6 +85,11 @@ export function AutomationRuleItem({
                 <ShieldCheck className="h-3 w-3" /> Follow Gate
               </span>
             )}
+            {rule.followup_sequence_id && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-[#0A66C2] border border-blue-200">
+                Follow-Up Attached
+              </span>
+            )}
           </div>
 
           {snapshots.length > 0 && (

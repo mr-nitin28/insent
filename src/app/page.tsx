@@ -1,15 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Header } from "./components/Header";
 import { StatsCards } from "./components/StatsCards";
 import { ConnectedAccountsCard } from "./components/ConnectedAccountsCard";
 import { AutomationRulesCard } from "./components/AutomationRulesCard";
+import { FollowUpCopilotCard } from "./components/FollowUpCopilotCard";
+import { FollowUpSequencesCard } from "./components/FollowUpSequencesCard";
 import { RecentRunsCard } from "./components/RecentRunsCard";
 import { TrackedLinksCard } from "./components/TrackedLinksCard";
 import { RuleTesterCard } from "./components/RuleTesterCard";
 import { ConnectAccountModal } from "./components/ConnectAccountModal";
+import { LinkedInOrgSelectModal } from "./components/LinkedInOrgSelectModal";
 import { CreateRuleModal } from "./components/CreateRuleModal";
+import { CreateSequenceModal } from "./components/CreateSequenceModal";
 import { WorkspaceSettingsModal } from "./components/WorkspaceSettingsModal";
 import { AuthGateCard } from "./components/AuthGateCard";
 import { useDashboardState } from "./components/useDashboardState";
@@ -34,9 +38,23 @@ export default function DashboardPage() {
   } = useDashboardState();
 
   const [isConnectOpen, setIsConnectOpen] = useState(false);
+  const [isOrgSelectOpen, setIsOrgSelectOpen] = useState(false);
   const [isRuleOpen, setIsRuleOpen] = useState(false);
+  const [isSeqOpen, setIsSeqOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<DashboardRule | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("linkedin_org_select") === "1") {
+      const timer = setTimeout(() => {
+        setIsOrgSelectOpen(true);
+        window.history.replaceState({}, "", "/");
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, []);
 
   if (needsAuth) {
     return (
@@ -84,16 +102,16 @@ export default function DashboardPage() {
         onRefresh={() => void refreshData()}
       />
 
-      <div className="mb-6 sm:mb-8 rounded-2xl border border-amber-200/70 bg-gradient-to-r from-amber-50/70 via-white to-amber-50/50 p-3.5 sm:p-4 text-xs text-slate-700">
+      <div className="mb-6 sm:mb-8 rounded-2xl border border-amber-200/70 bg-gradient-to-r from-amber-50/70 via-white to-blue-50/50 p-3.5 sm:p-4 text-xs text-slate-700">
         <div className="flex items-start gap-2.5 sm:gap-3">
           <Info className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
           <p className="leading-relaxed text-slate-600 font-normal">
             <span className="inline-flex items-center rounded-md bg-amber-100/80 px-2 py-0.5 text-[11px] font-medium text-amber-800 border border-amber-200/80 mr-1.5">
-              Meta Platform Policy
+              Platform Compliance
             </span>
-            Private replies to non-followers land in their{" "}
-            <em className="text-slate-800 font-medium not-italic">Message Requests</em> folder.
-            Comments older than 6.5 days are skipped automatically to protect account health.
+            Instagram enforces a 6.5-day private reply window. LinkedIn Company Pages use official
+            Community Management APIs (instant nested replies, 24h PII auto-scrub, and Section 8.2
+            compliant 1-Click DM Follow-Up Copilot).
           </p>
         </div>
       </div>
@@ -114,7 +132,7 @@ export default function DashboardPage() {
             accounts={data?.accounts ?? []}
             onOpenConnectModal={() => setIsConnectOpen(true)}
             onAccountDeleted={() => {
-              showToast("success", "Account disconnected");
+              showToast("success", "Channel disconnected");
               void refreshData();
             }}
           />
@@ -134,9 +152,25 @@ export default function DashboardPage() {
               void refreshData();
             }}
           />
+
+          <FollowUpSequencesCard
+            sequences={data?.followupSequences ?? []}
+            onOpenCreateModal={() => setIsSeqOpen(true)}
+            onUpdated={(msg) => {
+              showToast("success", msg);
+              void refreshData();
+            }}
+          />
         </div>
 
         <div className="space-y-6">
+          <FollowUpCopilotCard
+            tasks={data?.copilotTasks ?? []}
+            onTaskCompleted={(msg) => {
+              showToast("success", msg);
+              void refreshData();
+            }}
+          />
           <RuleTesterCard accounts={data?.accounts ?? []} />
           <RecentRunsCard runs={data?.recentRuns ?? []} />
           <TrackedLinksCard links={data?.links ?? []} />
@@ -147,7 +181,16 @@ export default function DashboardPage() {
         isOpen={isConnectOpen}
         onClose={() => setIsConnectOpen(false)}
         onConnected={() => {
-          showToast("success", "Account successfully connected!");
+          showToast("success", "Channel successfully connected!");
+          void refreshData();
+        }}
+      />
+
+      <LinkedInOrgSelectModal
+        isOpen={isOrgSelectOpen}
+        onClose={() => setIsOrgSelectOpen(false)}
+        onConnected={() => {
+          showToast("success", "LinkedIn Company Page(s) connected!");
           void refreshData();
         }}
       />
@@ -156,6 +199,7 @@ export default function DashboardPage() {
         key={editingRule?.id ?? "new"}
         isOpen={isRuleOpen}
         accounts={data?.accounts ?? []}
+        sequences={data?.followupSequences ?? []}
         initialRule={editingRule}
         workspaceSettings={data?.workspaceSettings}
         onClose={() => {
@@ -164,6 +208,17 @@ export default function DashboardPage() {
         }}
         onRuleSaved={(isEdit) => {
           showToast("success", isEdit ? "Automation rule updated!" : "Automation rule created!");
+          void refreshData();
+        }}
+      />
+
+      <CreateSequenceModal
+        key={isSeqOpen ? "seq-open" : "seq-closed"}
+        isOpen={isSeqOpen}
+        accounts={data?.accounts ?? []}
+        onClose={() => setIsSeqOpen(false)}
+        onCreated={() => {
+          showToast("success", "Follow-up sequence created!");
           void refreshData();
         }}
       />

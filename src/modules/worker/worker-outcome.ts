@@ -8,6 +8,7 @@ import { accountsService } from "@/modules/accounts/accounts.service";
 import { automationsService } from "@/modules/automations/automations.service";
 import { auditService } from "@/modules/audit/audit.service";
 import { outboundWebhookService } from "@/modules/webhooks/outbound-webhook.service";
+import { followupsService } from "@/modules/followups/followups.service";
 import { renderTemplate } from "@/core/templates";
 import { calculateRetryPlan } from "@/core/status-machine";
 import type {
@@ -21,13 +22,26 @@ export async function handleChannelSendResult(params: {
   run: AutomationRunRow;
   ruleId: string;
   publicReplyTemplate: string | null;
+  followupSequenceId?: string | null;
+  trackedLinkId?: string | null;
   credentials: AccountCredentials;
   adapter: ChannelAdapter;
   event: InboundEvent;
   linkUrl: string;
   result: SendResult;
 }): Promise<"sent" | "delayed" | "skipped" | "failed" | "unknown"> {
-  const { run, ruleId, publicReplyTemplate, credentials, adapter, event, linkUrl, result } = params;
+  const {
+    run,
+    ruleId,
+    publicReplyTemplate,
+    followupSequenceId,
+    trackedLinkId,
+    credentials,
+    adapter,
+    event,
+    linkUrl,
+    result,
+  } = params;
   const fromStatus = run.status;
 
   if (result.type === "sent") {
@@ -44,7 +58,11 @@ export async function handleChannelSendResult(params: {
       linkUrl,
     });
 
-    if (businessConfig.features.enablePublicReplies && adapter.replyPublicly) {
+    if (
+      businessConfig.features.enablePublicReplies &&
+      adapter.supportsSeparatePublicReply !== false &&
+      adapter.replyPublicly
+    ) {
       const rawReply = publicReplyTemplate || businessConfig.templates.defaultPublicReply;
       const replyText = renderTemplate(rawReply, {
         username: run.commenter_username ?? "",
@@ -53,6 +71,21 @@ export async function handleChannelSendResult(params: {
         account_username: credentials.username,
       });
       adapter.replyPublicly(credentials, event, replyText).catch(() => {});
+    }
+
+    if (followupSequenceId) {
+      void followupsService.enrollFromRun({
+        workspaceId: run.workspace_id,
+        sequenceId: followupSequenceId,
+        accountId: credentials.id,
+        platform: credentials.platform,
+        sourceRunId: run.id,
+        trackedLinkId: trackedLinkId ?? null,
+        prospectUrn: run.actor_urn ?? run.commenter_id,
+        prospectHandle: run.commenter_username,
+        postUrn: run.post_id,
+        rootCommentUrn: run.comment_id,
+      });
     }
     return "sent";
   }

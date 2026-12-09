@@ -4,8 +4,11 @@
 
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { isMissingSchemaError } from "@/lib/supabase-errors";
 import { resolveWorkspaceSession, unauthorizedResponse } from "@/lib/auth";
 import { workspaceSettingsService } from "@/modules/settings/workspace-settings.service";
+import { followupsService } from "@/modules/followups/followups.service";
+import { copilotService } from "@/modules/followups/copilot.service";
 
 export const runtime = "nodejs";
 
@@ -32,6 +35,8 @@ export async function GET(req: Request) {
       { data: links },
       { data: conversions },
       workspaceSettings,
+      followupSequences,
+      copilotTasks,
     ] = await Promise.all([
       supabaseAdmin
         .from("automation_runs")
@@ -73,7 +78,7 @@ export async function GET(req: Request) {
       supabaseAdmin
         .from("automation_rules")
         .select(
-          "id, account_id, name, priority, match_mode, keywords, exclude_keywords, catch_all, trigger_type, scope_type, target_media_ids, target_media_snapshot, post_scope, destination_ref, message_template, public_reply_template, quick_replies, follow_gate_enabled, follow_gate_message, delay_seconds, status, created_at",
+          "id, account_id, name, priority, match_mode, keywords, exclude_keywords, catch_all, trigger_type, scope_type, target_media_ids, target_media_snapshot, post_scope, destination_ref, message_template, public_reply_template, quick_replies, follow_gate_enabled, follow_gate_message, delay_seconds, followup_sequence_id, channel_options, status, created_at",
         )
         .eq("workspace_id", workspaceId)
         .order("priority", { ascending: true }),
@@ -98,21 +103,32 @@ export async function GET(req: Request) {
         .limit(20),
       supabaseAdmin.from("conversions").select("id, value").eq("workspace_id", workspaceId),
       workspaceSettingsService.getForWorkspace(workspaceId),
+      followupsService.listSequences(workspaceId),
+      copilotService.listCopilotQueue(workspaceId),
     ]);
 
     let rules: unknown[] = rulesRes.data ?? [];
-    if (
-      rulesRes.error &&
-      (rulesRes.error.message.includes("does not exist") || rulesRes.error.code === "42703")
-    ) {
-      const fb = await supabaseAdmin
+    if (isMissingSchemaError(rulesRes.error)) {
+      const fbV2 = await supabaseAdmin
         .from("automation_rules")
         .select(
-          "id, account_id, name, priority, match_mode, keywords, post_scope, destination_ref, message_template, public_reply_template, status, created_at",
+          "id, account_id, name, priority, match_mode, keywords, exclude_keywords, catch_all, trigger_type, scope_type, target_media_ids, target_media_snapshot, post_scope, destination_ref, message_template, public_reply_template, quick_replies, follow_gate_enabled, follow_gate_message, delay_seconds, status, created_at",
         )
         .eq("workspace_id", workspaceId)
         .order("priority", { ascending: true });
-      rules = fb.data ?? [];
+
+      if (isMissingSchemaError(fbV2.error)) {
+        const fbBase = await supabaseAdmin
+          .from("automation_rules")
+          .select(
+            "id, account_id, name, priority, match_mode, keywords, post_scope, destination_ref, message_template, public_reply_template, status, created_at",
+          )
+          .eq("workspace_id", workspaceId)
+          .order("priority", { ascending: true });
+        rules = fbBase.data ?? [];
+      } else {
+        rules = fbV2.data ?? [];
+      }
     }
 
     const conversionRows = (conversions ?? []) as Array<{ id: string; value: number | null }>;
@@ -135,6 +151,8 @@ export async function GET(req: Request) {
       rules,
       recentRuns: recentRuns ?? [],
       links: links ?? [],
+      followupSequences: followupSequences ?? [],
+      copilotTasks: copilotTasks ?? [],
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);

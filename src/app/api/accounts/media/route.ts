@@ -5,6 +5,7 @@
 import { NextResponse } from "next/server";
 import { resolveWorkspaceSession, unauthorizedResponse } from "@/lib/auth";
 import { accountsService } from "@/modules/accounts/accounts.service";
+import { linkedinAdapter } from "@/channels/linkedin/adapter";
 import { metaClient, MetaApiError, type MetaMediaItem } from "@/channels/instagram/meta-client";
 import { resolveInstagramAccountId } from "@/channels/instagram/account-resolver";
 
@@ -49,6 +50,22 @@ export async function GET(req: Request) {
     const cached = mediaCache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
       return NextResponse.json({ ...cached.data, cached: true });
+    }
+
+    if (account.platform === "linkedin") {
+      const liRes = await linkedinAdapter.fetchContent(account, { type, limit, after });
+      const mapped = liRes.media.map((item) => ({
+        id: item.id,
+        caption: item.caption,
+        permalink: item.permalink,
+        media_url: item.mediaUrl,
+        thumbnail_url: item.thumbnailUrl,
+        media_product_type: "FEED" as const,
+        timestamp: item.timestamp ?? new Date().toISOString(),
+      }));
+      const result = { media: mapped, paging: liRes.paging };
+      mediaCache.set(cacheKey, { timestamp: Date.now(), data: result });
+      return NextResponse.json({ ...result, cached: false });
     }
 
     let mediaItems: MetaMediaItem[] = [];

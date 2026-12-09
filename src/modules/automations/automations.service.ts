@@ -45,6 +45,8 @@ interface AutomationRuleRow {
   follow_gate_enabled?: boolean;
   follow_gate_message?: string | null;
   delay_seconds?: number;
+  followup_sequence_id?: string | null;
+  channel_options?: Record<string, unknown>;
   status: string;
   version: number;
   created_at?: string;
@@ -52,7 +54,7 @@ interface AutomationRuleRow {
 
 const BASE_COLUMNS =
   "id, workspace_id, account_id, name, priority, match_mode, keywords, post_scope, destination_ref, message_template, public_reply_template, status, version, created_at";
-const EXTENDED_COLUMNS = `${BASE_COLUMNS}, scope_type, target_media_ids, target_media_snapshot, trigger_type, exclude_keywords, catch_all, quick_replies, follow_gate_enabled, follow_gate_message, delay_seconds`;
+const EXTENDED_COLUMNS = `${BASE_COLUMNS}, scope_type, target_media_ids, target_media_snapshot, trigger_type, exclude_keywords, catch_all, quick_replies, follow_gate_enabled, follow_gate_message, delay_seconds, followup_sequence_id, channel_options`;
 
 function isMissingColumnError(err: { message: string; code?: string }): boolean {
   return (
@@ -87,6 +89,8 @@ function mapRowToRule(row: AutomationRuleRow): AutomationRule {
     followGateEnabled: Boolean(row.follow_gate_enabled),
     followGateMessage: row.follow_gate_message ?? null,
     delaySeconds: row.delay_seconds ?? 0,
+    followupSequenceId: row.followup_sequence_id ?? null,
+    channelOptions: row.channel_options ?? {},
     status: row.status as "active" | "paused",
     version: row.version,
     createdAt: row.created_at,
@@ -182,6 +186,8 @@ export const automationsService = {
       follow_gate_enabled: candidate.followGateEnabled ?? false,
       follow_gate_message: candidate.followGateMessage ?? null,
       delay_seconds: candidate.delaySeconds ?? 0,
+      followup_sequence_id: candidate.followupSequenceId ?? null,
+      channel_options: candidate.channelOptions ?? {},
     };
 
     let row: AutomationRuleRow;

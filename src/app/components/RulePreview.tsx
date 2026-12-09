@@ -8,6 +8,7 @@ interface RulePreviewProps {
   disclosureText?: string;
   shortlinkBaseUrl?: string;
   accountUsername?: string;
+  maxLength?: number;
 }
 
 export function RulePreview({
@@ -15,6 +16,7 @@ export function RulePreview({
   disclosureText,
   shortlinkBaseUrl = "https://localhost:3000",
   accountUsername = "your_brand",
+  maxLength = 1000,
 }: RulePreviewProps) {
   const { rendered, length, error } = previewTemplate(
     messageTemplate,
@@ -25,19 +27,19 @@ export function RulePreview({
       account_username: accountUsername,
     },
     disclosureText,
-    1000,
+    maxLength,
   );
 
   return (
     <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)]">
       <div className="flex items-center justify-between mb-1.5">
         <div className="text-[11px] font-medium text-slate-500 flex items-center gap-1.5">
-          <Eye className="h-3 w-3 text-slate-400" /> Live DM Preview (Spintax + Disclosure)
+          <Eye className="h-3 w-3 text-slate-400" /> Live Reply Preview (Spintax + Disclosure)
         </div>
         <span
-          className={`text-[10px] font-mono ${length > 1000 ? "text-rose-600 font-semibold" : "text-slate-400"}`}
+          className={`text-[10px] font-mono ${length > maxLength ? "text-rose-600 font-semibold" : "text-slate-400"}`}
         >
-          {length}/1000 chars
+          {length}/{maxLength} chars
         </span>
       </div>
       <p className="text-xs text-slate-700 whitespace-pre-line font-normal">{rendered}</p>

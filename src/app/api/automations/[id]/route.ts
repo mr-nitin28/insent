@@ -86,6 +86,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (body.delaySeconds !== undefined) {
       updatePayload.delay_seconds = Math.min(Math.max(Number(body.delaySeconds) || 0, 0), 3600);
     }
+    if (body.followupSequenceId !== undefined) {
+      updatePayload.followup_sequence_id = body.followupSequenceId
+        ? String(body.followupSequenceId)
+        : null;
+    }
+    if (body.channelOptions && typeof body.channelOptions === "object") {
+      updatePayload.channel_options = body.channelOptions;
+    }
 
     const nextStatus = (updatePayload.status as "active" | "paused") ?? existing.status;
     if (nextStatus === "active") {

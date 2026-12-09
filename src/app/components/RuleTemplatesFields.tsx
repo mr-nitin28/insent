@@ -4,6 +4,7 @@ import type { TriggerType, WorkspaceSettingsData } from "./types";
 import { RulePreview } from "./RulePreview";
 
 interface RuleTemplatesFieldsProps {
+  platform?: "instagram" | "linkedin";
   triggerType: TriggerType;
   destinationRef: string;
   messageTemplate: string;
@@ -16,6 +17,7 @@ interface RuleTemplatesFieldsProps {
 }
 
 export function RuleTemplatesFields({
+  platform = "instagram",
   triggerType,
   destinationRef,
   messageTemplate,
@@ -26,6 +28,8 @@ export function RuleTemplatesFields({
   onChangeMessageTemplate,
   onChangePublicReply,
 }: RuleTemplatesFieldsProps) {
+  const isLinkedIn = platform === "linkedin";
+
   return (
     <div className="space-y-4">
       <div>
@@ -44,7 +48,8 @@ export function RuleTemplatesFields({
 
       <div>
         <label className="block text-xs font-medium text-slate-700 mb-1">
-          Message Template (Supports {"{username}"}, {"{link}"}, {"{post_id}"}, Spintax)
+          {isLinkedIn ? "Nested Comment Reply Template" : "Message Template"} (Supports{" "}
+          {"{username}"}, {"{link}"}, {"{post_id}"}, Spintax)
         </label>
         <textarea
           required
@@ -60,9 +65,10 @@ export function RuleTemplatesFields({
         disclosureText={workspaceSettings?.disclosureText}
         shortlinkBaseUrl={workspaceSettings?.shortlinkBaseUrl}
         accountUsername={accountUsername}
+        maxLength={isLinkedIn ? 1250 : 1000}
       />
 
-      {triggerType === "comment" && (
+      {!isLinkedIn && triggerType === "comment" && (
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">
             Public Comment Reply (Optional)

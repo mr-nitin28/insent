@@ -1,22 +1,20 @@
 /**
  * Queue Worker Pipeline.
- * Reaps stuck runs, claims batches with SKIP LOCKED, enforces workspace/rule caps,
- * checks follow-gate, creates attributed tracked links, and dispatches DMs.
+ * Reaps stuck runs, claims batches with SKIP LOCKED, enforces workspace/channel/rule caps,
+ * delegates dispatch preparation, and handles outcomes.
  */
 
 import { supabaseAdmin } from "@/lib/supabase";
 import { businessConfig } from "@/config/business.config";
 import { runsService, type AutomationRunRow } from "@/modules/runs/runs.service";
 import { accountsService } from "@/modules/accounts/accounts.service";
-import { automationsService } from "@/modules/automations/automations.service";
-import { linksService } from "@/modules/links/links.service";
 import { workspaceSettingsService } from "@/modules/settings/workspace-settings.service";
 import { handleChannelSendResult } from "./worker-outcome";
+import { prepareWorkerDispatch } from "./worker-prep";
 import { channelRegistry } from "@/channels/registry";
-import { evaluateThrottle } from "@/core/throttle";
-import { renderTemplate } from "@/core/templates";
+import { getChannelCapabilities } from "@/core/channel-capabilities";
+import { evaluateDailyThrottle, evaluateThrottle } from "@/core/throttle";
 import type { QuickReplyOption } from "@/core/rules";
-import type { InboundEvent } from "@/channels/types";
 
 export interface DrainResult {
   readonly claimed: number;
@@ -36,6 +34,7 @@ interface RuleRow {
   quick_replies?: QuickReplyOption[];
   follow_gate_enabled?: boolean;
   follow_gate_message?: string | null;
+  followup_sequence_id?: string | null;
 }
 
 export const workerPipeline = {
@@ -78,8 +77,9 @@ export const workerPipeline = {
       return "skipped";
     }
 
+    const caps = getChannelCapabilities(run.channel_platform ?? "instagram");
     const ageSeconds = (Date.now() - new Date(run.created_at).getTime()) / 1000;
-    if (ageSeconds > businessConfig.limits.maxCommentAgeSeconds) {
+    if (caps.maxReplyWindowSeconds !== null && ageSeconds > caps.maxReplyWindowSeconds) {
       await runsService.markRunOutcome(run.id, "skipped", run.attempts, {
         fromStatus,
         reason: "Comment age exceeds Meta 6.5-day private reply window",
@@ -113,6 +113,7 @@ export const workerPipeline = {
       return "failed";
     }
 
+    const platformCaps = getChannelCapabilities(accountRow.platform);
     const hourlySends = await accountsService.countSendsInLastHour(credentials.id);
     const throttle = evaluateThrottle(hourlySends, accountRow.hourly_cap);
     if (throttle.action === "delay") {
@@ -122,6 +123,19 @@ export const workerPipeline = {
         nextRunAt: throttle.delayUntil,
       });
       return "delayed";
+    }
+
+    if (accountRow.platform === "linkedin") {
+      const dailySends = await accountsService.countSendsToday(credentials.id);
+      const dailyThrottle = evaluateDailyThrottle(dailySends, platformCaps.defaultDailyCap);
+      if (dailyThrottle.action === "delay") {
+        await runsService.markRunOutcome(run.id, "pending", run.attempts, {
+          fromStatus,
+          reason: dailyThrottle.reason,
+          nextRunAt: dailyThrottle.delayUntil,
+        });
+        return "delayed";
+      }
     }
 
     const { data: ruleData } = await supabaseAdmin
@@ -148,73 +162,30 @@ export const workerPipeline = {
       return "skipped";
     }
 
-    const isDirectUrl =
-      rule.destination_ref.startsWith("http://") || rule.destination_ref.startsWith("https://");
-    const providerId = isDirectUrl ? "custom-url" : "anozik";
-
-    let linkUrl = rule.destination_ref;
-    if (businessConfig.features.enableLinkTracking) {
-      const { slug } = await linksService.createTrackedLink(
-        run.workspace_id,
-        rule.id,
-        { providerId, value: rule.destination_ref },
-        run.id,
-      );
-      linkUrl = `${wsSettings.shortlinkBaseUrl.replace(/\/+$/, "")}/r/${slug}`;
-    } else {
-      linkUrl = await automationsService.validateDestination(rule.destination_ref);
-    }
-
     const adapter = channelRegistry.get(credentials.platform);
-    const event: InboundEvent = {
-      channelId: credentials.platform,
-      triggerType: run.trigger_type ?? "comment",
-      accountId: credentials.accountId,
-      commentId: run.comment_id,
-      commenterId: run.commenter_id ?? "",
-      commenterUsername: run.commenter_username ?? "",
-      commentText: run.comment_text ?? "",
-      postId: run.post_id,
-      timestamp: new Date(run.created_at),
-    };
+    const prepared = await prepareWorkerDispatch({
+      run,
+      rule,
+      credentials,
+      adapter,
+      wsSettings,
+      maxMessageLength: platformCaps.maxMessageLength,
+    });
 
-    let messageToSend = renderTemplate(
-      rule.message_template,
-      {
-        username: run.commenter_username ?? "",
-        link: linkUrl,
-        post_id: run.post_id,
-        account_username: credentials.username,
-      },
-      wsSettings.disclosureText,
-      businessConfig.limits.maxMessageLength,
-    );
-    let quickReplies = rule.quick_replies;
-
-    if (rule.follow_gate_enabled && adapter.checkUserFollows && event.commenterId) {
-      const isFollowing = await adapter.checkUserFollows(credentials, event.commenterId);
-      if (isFollowing === false) {
-        messageToSend = renderTemplate(
-          rule.follow_gate_message ||
-            "Hey @{username}! Follow our page first and tap below to unlock your link.",
-          { username: run.commenter_username ?? "", account_username: credentials.username },
-          wsSettings.disclosureText,
-          businessConfig.limits.maxMessageLength,
-        );
-        quickReplies = [{ title: "I'm Following ✅", payload: `VERIFY_FOLLOW:${rule.id}` }];
-      }
-    }
-
-    const result = await adapter.send(credentials, event, messageToSend, { quickReplies });
+    const result = await adapter.send(credentials, prepared.event, prepared.messageToSend, {
+      quickReplies: prepared.quickReplies,
+    });
 
     return handleChannelSendResult({
       run,
       ruleId: rule.id,
       publicReplyTemplate: rule.public_reply_template,
+      followupSequenceId: rule.followup_sequence_id,
+      trackedLinkId: prepared.trackedLinkId,
       credentials,
       adapter,
-      event,
-      linkUrl,
+      event: prepared.event,
+      linkUrl: prepared.linkUrl,
       result,
     });
   },

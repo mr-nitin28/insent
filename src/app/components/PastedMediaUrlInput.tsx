@@ -3,10 +3,14 @@
 import { useState } from "react";
 
 interface PastedMediaUrlInputProps {
+  platform?: "instagram" | "linkedin";
   onAddUrl: (url: string) => void;
 }
 
-export function PastedMediaUrlInput({ onAddUrl }: PastedMediaUrlInputProps) {
+export function PastedMediaUrlInput({
+  platform = "instagram",
+  onAddUrl,
+}: PastedMediaUrlInputProps) {
   const [pastedUrl, setPastedUrl] = useState("");
 
   function handleSubmit() {
@@ -18,8 +22,12 @@ export function PastedMediaUrlInput({ onAddUrl }: PastedMediaUrlInputProps) {
   return (
     <div className="pt-2 border-t border-slate-200/80 flex items-center gap-1.5">
       <input
-        type="url"
-        placeholder="Paste Instagram URL (e.g. https://instagram.com/reel/...)"
+        type="text"
+        placeholder={
+          platform === "linkedin"
+            ? "Paste LinkedIn Post URL or urn:li:share:... / urn:li:activity:..."
+            : "Paste Instagram URL (e.g. https://instagram.com/reel/...)"
+        }
         value={pastedUrl}
         onChange={(e) => setPastedUrl(e.target.value)}
         onKeyDown={(e) => {
